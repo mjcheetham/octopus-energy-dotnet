@@ -1,4 +1,7 @@
 <Solution>
+  <Folder Name="/examples/">
+    <File Path="examples\ElectricityConsumption.cs" />
+  </Folder>
   <Folder Name="/src/">
     <Project Path="src/OctopusEnergy.Cli/OctopusEnergy.Cli.csproj" />
     <Project Path="src/OctopusEnergy.Tests/OctopusEnergy.Tests.csproj" />
