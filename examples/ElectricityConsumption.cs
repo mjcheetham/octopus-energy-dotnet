@@ -2,13 +2,14 @@
 #:project ../src/OctopusEnergy/OctopusEnergy.csproj
 #:package Spectre.Console
 
+using System.Net.Http.Headers;
 using Spectre.Console;
 using Mjcheetham.OctopusEnergy;
 
 var credentials = new Credentials(
     Environment.GetEnvironmentVariable("OCTOPUS_API_KEY") ??
     throw new Exception("Environment variable 'OCTOPUS_API_KEY' is not set."));
-using var connection = new Connection(credentials);
+using var connection = new Connection(new ProductHeaderValue("octo-example"), credentials);
 var octopus = new OctopusClient(connection);
 
 var end = new DateTimeOffset(2026, 11, 1, 0, 0, 0, TimeSpan.Zero);

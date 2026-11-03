@@ -1,4 +1,5 @@
 using System.CommandLine;
+using System.Net.Http.Headers;
 using System.Security.Authentication;
 using System.Text.Json;
 using Mjcheetham.OctopusEnergy.Cli.Commands;
@@ -100,7 +101,7 @@ public sealed class CliApplication : IDisposable
             throw new AuthenticationException("Set OCTOPUS_API_KEY to authenticate with Octopus Energy.");
         }
 
-        _connection = new Connection(new Credentials(apiKey));
+        _connection = new Connection(new ProductHeaderValue("octo-cli"), new Credentials(apiKey));
         return _connection;
     }
 

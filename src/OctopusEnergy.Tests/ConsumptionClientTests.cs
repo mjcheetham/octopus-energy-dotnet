@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net.Http.Headers;
 using Moq;
 
 namespace Mjcheetham.OctopusEnergy.Tests;
@@ -40,7 +41,7 @@ public sealed class ConsumptionClientTests
             requestedUri = request.RequestUri;
             return Task.FromResult(StubHttpMessageHandler.JsonResponse(EmptyPage));
         }));
-        using var connection = new Connection(httpClient, new Credentials("test-api-key"));
+        using var connection = new Connection(new ProductHeaderValue("octo-tests"), httpClient, new Credentials("test-api-key"));
         var client = new OctopusClient(connection);
         var request = new ConsumptionRequest
         {
@@ -89,7 +90,7 @@ public sealed class ConsumptionClientTests
             Assert.Contains("order_by=-period", request.RequestUri.Query);
             return Task.FromResult(StubHttpMessageHandler.JsonResponse(EmptyPage));
         }));
-        using var connection = new Connection(httpClient, new Credentials("test-api-key"));
+        using var connection = new Connection(new ProductHeaderValue("octo-tests"), httpClient, new Credentials("test-api-key"));
         var client = new OctopusClient(connection);
 
         await client.Gas.Consumption.GetAll("1234567890", "GAS123", new ConsumptionRequest
@@ -118,7 +119,7 @@ public sealed class ConsumptionClientTests
             """;
         using var httpClient = new HttpClient(new StubHttpMessageHandler((_, ct) =>
             Task.FromResult(StubHttpMessageHandler.JsonResponse(json))));
-        using var connection = new Connection(httpClient, new Credentials("test-api-key"));
+        using var connection = new Connection(new ProductHeaderValue("octo-tests"), httpClient, new Credentials("test-api-key"));
         var client = new OctopusClient(connection);
 
         var readings = await client.Gas.Consumption.GetAll("1234567890", "GAS123");
@@ -148,7 +149,7 @@ public sealed class ConsumptionClientTests
             };
             return Task.FromResult(StubHttpMessageHandler.JsonResponse(json));
         }));
-        using var connection = new Connection(httpClient, new Credentials("test-api-key"));
+        using var connection = new Connection(new ProductHeaderValue("octo-tests"), httpClient, new Credentials("test-api-key"));
         var client = new OctopusClient(connection);
 
         var readings = await client.Electricity.Consumption.GetAll("1234567890123", "METER123");
@@ -177,7 +178,7 @@ public sealed class ConsumptionClientTests
             Assert.Equal("?page=2", request.RequestUri!.Query);
             return Task.FromResult(StubHttpMessageHandler.JsonResponse(json));
         }));
-        using var connection = new Connection(httpClient, new Credentials("test-api-key"));
+        using var connection = new Connection(new ProductHeaderValue("octo-tests"), httpClient, new Credentials("test-api-key"));
         var client = new OctopusClient(connection);
 
         var page = await client.Electricity.Consumption.GetPage("1234567890123", "METER123", page: 2);
@@ -200,7 +201,7 @@ public sealed class ConsumptionClientTests
             calls++;
             return Task.FromResult(StubHttpMessageHandler.JsonResponse(EmptyPage));
         }));
-        using var connection = new Connection(httpClient, new Credentials("test-api-key"));
+        using var connection = new Connection(new ProductHeaderValue("octo-tests"), httpClient, new Credentials("test-api-key"));
         var client = new OctopusClient(connection);
         var request = new ConsumptionRequest
         {
@@ -221,7 +222,7 @@ public sealed class ConsumptionClientTests
     {
         using var httpClient = new HttpClient(new StubHttpMessageHandler((_, ct) =>
             throw new InvalidOperationException("An invalid request must not be sent.")));
-        using var connection = new Connection(httpClient, new Credentials("test-api-key"));
+        using var connection = new Connection(new ProductHeaderValue("octo-tests"), httpClient, new Credentials("test-api-key"));
         var client = new OctopusClient(connection);
 
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
@@ -234,7 +235,7 @@ public sealed class ConsumptionClientTests
     {
         using var httpClient = new HttpClient(new StubHttpMessageHandler((_, ct) =>
             throw new InvalidOperationException("An invalid request must not be sent.")));
-        using var connection = new Connection(httpClient, new Credentials("test-api-key"));
+        using var connection = new Connection(new ProductHeaderValue("octo-tests"), httpClient, new Credentials("test-api-key"));
         var client = new OctopusClient(connection);
 
         await Assert.ThrowsAsync<ArgumentException>(() =>
@@ -250,7 +251,7 @@ public sealed class ConsumptionClientTests
         cts.Cancel();
         using var httpClient = new HttpClient(new StubHttpMessageHandler((_, ct) =>
             throw new InvalidOperationException("A cancelled request must not be sent.")));
-        using var connection = new Connection(httpClient, new Credentials("test-api-key"));
+        using var connection = new Connection(new ProductHeaderValue("octo-tests"), httpClient, new Credentials("test-api-key"));
         var client = new OctopusClient(connection);
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
@@ -277,7 +278,7 @@ public sealed class ConsumptionClientTests
             await Task.Delay(Timeout.InfiniteTimeSpan, ct);
             return StubHttpMessageHandler.JsonResponse(EmptyPage);
         }));
-        using var connection = new Connection(httpClient, new Credentials("test-api-key"));
+        using var connection = new Connection(new ProductHeaderValue("octo-tests"), httpClient, new Credentials("test-api-key"));
         var client = new OctopusClient(connection);
         var pending = client.Electricity.Consumption.GetAll("1234567890123", "METER123",
             ct: cts.Token);
@@ -301,7 +302,7 @@ public sealed class ConsumptionClientTests
             calls++;
             return Task.FromResult(StubHttpMessageHandler.JsonResponse(CreatePage(1m, next)));
         }));
-        using var connection = new Connection(httpClient, new Credentials("test-api-key"));
+        using var connection = new Connection(new ProductHeaderValue("octo-tests"), httpClient, new Credentials("test-api-key"));
         var client = new OctopusClient(connection);
 
         await Assert.ThrowsAsync<ArgumentException>(() =>
@@ -319,7 +320,7 @@ public sealed class ConsumptionClientTests
             calls++;
             return Task.FromResult(StubHttpMessageHandler.JsonResponse(CreatePage(1m, "?page=2")));
         }));
-        using var connection = new Connection(httpClient, new Credentials("test-api-key"));
+        using var connection = new Connection(new ProductHeaderValue("octo-tests"), httpClient, new Credentials("test-api-key"));
         var client = new OctopusClient(connection);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() =>

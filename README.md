@@ -17,12 +17,14 @@ remain the property of their respective owners.
 ## Usage
 
 ```csharp
+using System.Net.Http.Headers;
 using Mjcheetham.OctopusEnergy;
 
 var apiKey = Environment.GetEnvironmentVariable("OCTOPUS_API_KEY")
     ?? throw new InvalidOperationException("Set OCTOPUS_API_KEY.");
 
-using var connection = new Connection(new Credentials(apiKey));
+using var connection = new Connection(
+    new ProductHeaderValue("my-energy-app"), new Credentials(apiKey));
 var client = new OctopusClient(connection);
 
 var request = new ConsumptionRequest
@@ -78,10 +80,26 @@ trusted HTTPS base address as the optional constructor argument if needed.
 and an empty password. Credentials are applied per request, not to
 `HttpClient.DefaultRequestHeaders`.
 
+Every connection requires .NET's `ProductHeaderValue` to identify your
+application, similar to Octokit's product header:
+
+```csharp
+using System.Net.Http.Headers;
+using Mjcheetham.OctopusEnergy;
+
+var userAgent = new ProductHeaderValue("my-energy-app", "1.0.0");
+using var connection = new Connection(userAgent, new Credentials(apiKey));
+var client = new OctopusClient(connection);
+```
+
+The product name is required; the version is optional. With a shared HTTP client,
+use `new Connection(userAgent, httpClient, new Credentials(apiKey))`; the product
+header is applied per request without changing that HTTP client's defaults.
+
 To reuse an existing HTTP client, construct
-`new Connection(httpClient, new Credentials(apiKey))`. Disposing the connection
-only disposes HTTP clients it created; `OctopusClient` does not own its
-injected connection. The built-in transport disables redirects and rejects
+`new Connection(userAgent, httpClient, new Credentials(apiKey))`. Disposing the
+connection only disposes HTTP clients it created; `OctopusClient` does not own
+its injected connection. The built-in transport disables redirects and rejects
 pagination links outside its base address. When supplying an HTTP client,
 configure its handler with `AllowAutoRedirect = false` as well.
 
@@ -99,7 +117,8 @@ request, rather than falling back to reflection.
 
 `src/OctopusEnergy.Cli` builds the NativeAOT executable `octo`, using
 System.CommandLine. Set `OCTOPUS_API_KEY` in the environment; the CLI does not
-store credentials or accept API keys on the command line.
+store credentials or accept API keys on the command line. Its requests use the
+user-agent `octo-cli`.
 
 ```sh
 octo usage electricity YOUR_MPAN --serial YOUR_METER_SERIAL

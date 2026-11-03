@@ -11,20 +11,24 @@ public sealed class Connection : IConnection, IDisposable
     private readonly HttpClient _httpClient;
     private readonly bool _ownsHttpClient;
     private readonly AuthenticationHeaderValue _authorization;
+    private readonly ProductInfoHeaderValue _userAgent;
     private bool _disposed;
 
-    public Connection(Credentials credentials, Uri? baseAddress = null)
-        : this(credentials, baseAddress, null)
+    public Connection(ProductHeaderValue userAgent, Credentials credentials, Uri? baseAddress = null)
+        : this(credentials, baseAddress, null, userAgent)
     {
     }
 
-    public Connection(HttpClient httpClient, Credentials credentials, Uri? baseAddress = null)
-        : this(credentials, baseAddress, httpClient ?? throw new ArgumentNullException(nameof(httpClient)))
+    public Connection(
+        ProductHeaderValue userAgent, HttpClient httpClient, Credentials credentials, Uri? baseAddress = null)
+        : this(credentials, baseAddress, httpClient ?? throw new ArgumentNullException(nameof(httpClient)), userAgent)
     {
     }
 
-    private Connection(Credentials credentials, Uri? baseAddress, HttpClient? httpClient)
+    private Connection(
+        Credentials credentials, Uri? baseAddress, HttpClient? httpClient, ProductHeaderValue userAgent)
     {
+        ArgumentNullException.ThrowIfNull(userAgent);
         ArgumentNullException.ThrowIfNull(credentials);
 
         baseAddress ??= new Uri("https://api.octopus.energy/v1/");
@@ -44,6 +48,7 @@ public sealed class Connection : IConnection, IDisposable
         Credentials = credentials;
         _authorization = new AuthenticationHeaderValue(
             "Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes(credentials.ApiKey + ":")));
+        _userAgent = new(userAgent.Name, userAgent.Version);
         _ownsHttpClient = httpClient is null;
         _httpClient = httpClient ?? new HttpClient(new HttpClientHandler { AllowAutoRedirect = false });
     }
@@ -106,7 +111,7 @@ public sealed class Connection : IConnection, IDisposable
         using var request = new HttpRequestMessage(method, uri);
         request.Headers.Authorization = _authorization;
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-        request.Headers.UserAgent.ParseAdd("OctopusEnergy");
+        request.Headers.UserAgent.Add(_userAgent);
 
         if (body is not null)
         {

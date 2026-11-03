@@ -1,3 +1,4 @@
+using System.Net.Http.Headers;
 using Mjcheetham.OctopusEnergy.Cli;
 
 namespace Mjcheetham.OctopusEnergy.Tests;
@@ -17,7 +18,7 @@ public sealed class ConsumptionGroupingTests
             Assert.Empty(request.RequestUri!.Query);
             return Task.FromResult(StubHttpMessageHandler.JsonResponse("""{"count":0,"results":[]}"""));
         }));
-        using var connection = new Connection(httpClient, new Credentials("test-api-key"));
+        using var connection = new Connection(new ProductHeaderValue("octo-tests"), httpClient, new Credentials("test-api-key"));
         var client = new OctopusClient(connection);
         var request = new ConsumptionRequest { GroupBy = ConsumptionGrouping.HalfHourly };
 
@@ -40,7 +41,7 @@ public sealed class ConsumptionGroupingTests
     {
         using var httpClient = new HttpClient(new StubHttpMessageHandler((_, ct) =>
             throw new InvalidOperationException("Invalid gas grouping must not be requested.")));
-        using var connection = new Connection(httpClient, new Credentials("test-api-key"));
+        using var connection = new Connection(new ProductHeaderValue("octo-tests"), httpClient, new Credentials("test-api-key"));
         var client = new OctopusClient(connection);
         var request = new ConsumptionRequest { GroupBy = ConsumptionGrouping.HalfHourly };
 
@@ -61,7 +62,7 @@ public sealed class ConsumptionGroupingTests
             Assert.DoesNotContain("group_by", request.RequestUri!.Query);
             return Task.FromResult(StubHttpMessageHandler.JsonResponse("""{"count":0,"results":[]}"""));
         }));
-        using var connection = new Connection(httpClient, new Credentials("test-api-key"));
+        using var connection = new Connection(new ProductHeaderValue("octo-tests"), httpClient, new Credentials("test-api-key"));
         using var console = new ConsoleCapture();
 
         using var app = new CliApplication(connection);
