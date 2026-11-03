@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/OctopusEnergy.Cli/OctopusEnergy.Cli.csproj" />
     <Project Path="src/OctopusEnergy.Tests/OctopusEnergy.Tests.csproj" />
     <Project Path="src/OctopusEnergy/OctopusEnergy.csproj" />
   </Folder>

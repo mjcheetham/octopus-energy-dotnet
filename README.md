@@ -95,15 +95,58 @@ bodies without deserializing the response. Typed `Get<T>` uses generated
 metadata for library response types; unregistered types fail before sending a
 request, rather than falling back to reflection.
 
+## CLI
+
+`src/OctopusEnergy.Cli` builds the NativeAOT executable `octo`, using
+System.CommandLine. Set `OCTOPUS_API_KEY` in the environment; the CLI does not
+store credentials or accept API keys on the command line.
+
+```sh
+octo usage electricity YOUR_MPAN --serial YOUR_METER_SERIAL
+octo usage electricity YOUR_MPAN --serial YOUR_METER_SERIAL --group-by half-hourly
+octo usage gas YOUR_MPRN --serial YOUR_METER_SERIAL --limit 48 --json
+octo usage electricity YOUR_MPAN --serial YOUR_METER_SERIAL \
+    --from 2026-10-01 --to 2026-11-01 --group-by day --all --json
+octo api 'products/?is_green=true'
+octo api graphql/ -X POST --input payload.json
+printf '{"query":"YOUR_GRAPHQL_QUERY"}' | octo api graphql/ --input -
+```
+
+Usage defaults to at most 100 readings, newest first. `--limit` changes that
+cap; `--all` fetches every matching page. Use `--oldest-first` to reverse the
+ordering. Output is a tab-separated table unless `--json` is specified.
+Dates and datetimes without an offset are interpreted as UTC; supplied offsets
+are preserved. Calendar aggregation still uses the API's local timezone.
+
+Like `gh api`, `api` prints the raw response and supports `-X/--method`,
+repeatable `-H/--header`, and `--input` (a file or `-` for stdin).
+The default method is GET, or POST when a body is supplied. Endpoints are
+relative to `/v1/`; include trailing slashes where the API requires them.
+Requests cannot escape the configured API origin/path or override its
+Authorization/Host headers. Typed fields, automatic raw-API pagination, jq
+filters, templates, and interactive credential storage are not implemented.
+
+Exit codes are 0 for success, 1 for API/transport/IO errors, 2 for invalid input,
+4 for missing credentials, and 130 for cancellation.
+
 ## NativeAOT
 
 JSON handling uses System.Text.Json source-generated contexts, with no reflection
 fallback. The library sets `IsAotCompatible` to `true` to enable AOT/trim
-analyzers. The unit tests disable reflection-based JSON serialization.
+analyzers, and both the unit tests and CLI disable reflection-based JSON
+serialization.
+
+Publish the CLI for your platform using its NativeAOT toolchain:
+
+```sh
+dotnet publish src/OctopusEnergy.Cli -c Release
+```
+
+Run the executable from the publish directory printed by that command.
 
 ## Development
 
-The library and its test project live under `src`.
+The library, CLI, and test projects all live under `src`.
 
 ```sh
 dotnet test octopus-energy.slnx

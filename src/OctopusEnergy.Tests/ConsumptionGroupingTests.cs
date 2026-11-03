@@ -1,5 +1,8 @@
+using Mjcheetham.OctopusEnergy.Cli;
+
 namespace Mjcheetham.OctopusEnergy.Tests;
 
+[Collection(nameof(CliConsoleCollection))]
 public sealed class ConsumptionGroupingTests
 {
     [Theory]
@@ -44,5 +47,28 @@ public sealed class ConsumptionGroupingTests
         await Assert.ThrowsAsync<ArgumentException>(() => paged
             ? (Task)client.Gas.Consumption.GetPage("1234567890", "GAS123", request)
             : client.Gas.Consumption.GetAll("1234567890", "GAS123", request));
+    }
+
+    [Theory]
+    [InlineData("electricity", 0, 1)]
+    [InlineData("gas", 2, 0)]
+    public async Task CliValidatesHalfHourlyAgainstTheFuelClient(string fuel, int expectedCode, int expectedRequests)
+    {
+        var calls = 0;
+        using var httpClient = new HttpClient(new StubHttpMessageHandler((request, ct) =>
+        {
+            calls++;
+            Assert.DoesNotContain("group_by", request.RequestUri!.Query);
+            return Task.FromResult(StubHttpMessageHandler.JsonResponse("""{"count":0,"results":[]}"""));
+        }));
+        using var connection = new Connection(httpClient, new Credentials("test-api-key"));
+        using var console = new ConsoleCapture();
+
+        using var app = new CliApplication(connection);
+        var code = await app.RunAsync(
+            ["usage", fuel, "1234567890", "--serial", "METER123", "--group-by", "half-hourly"]);
+
+        Assert.Equal(expectedCode, code);
+        Assert.Equal(expectedRequests, calls);
     }
 }

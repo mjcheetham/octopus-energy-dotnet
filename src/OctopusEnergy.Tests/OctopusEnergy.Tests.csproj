@@ -22,6 +22,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\OctopusEnergy\OctopusEnergy.csproj" />
+    <ProjectReference Include="..\OctopusEnergy.Cli\OctopusEnergy.Cli.csproj" />
   </ItemGroup>
 
 </Project>
