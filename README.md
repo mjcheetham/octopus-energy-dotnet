@@ -120,6 +120,12 @@ System.CommandLine. Set `OCTOPUS_API_KEY` in the environment; the CLI does not
 store credentials or accept API keys on the command line. Its requests use the
 user-agent `octo-cli`.
 
+The CLI is also packaged as the .NET tool `Mjcheetham.OctopusEnergy.Cli`, with
+command name `octo`. Installing its platform-selecting package requires the
+.NET 10 SDK or later. Native packages are provided for macOS, Linux, and Windows
+on x64 and ARM64; an `any` framework-dependent fallback requires the .NET 10
+runtime on other supported architectures.
+
 ```sh
 octo usage electricity YOUR_MPAN --serial YOUR_METER_SERIAL
 octo usage electricity YOUR_MPAN --serial YOUR_METER_SERIAL --group-by half-hourly
@@ -165,21 +171,62 @@ Run the executable from the publish directory printed by that command.
 
 ## Packaging
 
-Build the `Mjcheetham.OctopusEnergy` NuGet package from the repository root:
+Build the `Mjcheetham.OctopusEnergy` library package and the
+`Mjcheetham.OctopusEnergy.Cli` tool index from the repository root:
 
 ```sh
 dotnet pack -c Release
 ```
 
-Packages are written to `out/package/release/` as `.nupkg` and `.snupkg` files.
-The package includes the README, MIT license, and repository metadata. The CLI
-and test projects are not packaged.
+Packages are written to `out/package/release/`. The library also produces a
+`.snupkg` symbol package. Both packages include the README, MIT license, and
+repository metadata; test projects are not packaged.
 
 To supply a release version without editing the project:
 
 ```sh
-dotnet pack -c Release -p:PackageVersion=0.1.0
+dotnet pack -c Release -p:Version=0.1.0
 ```
+
+### Tool packages
+
+NativeAOT tool packages must be built separately on each target operating
+system. For example, on an Apple Silicon Mac:
+
+```sh
+dotnet pack src/OctopusEnergy.Cli -c Release -r osx-arm64
+```
+
+Build the portable fallback without AOT:
+
+```sh
+dotnet pack src/OctopusEnergy.Cli -c Release -r any -p:PublishAot=false
+```
+
+After building the tool index and the package for your platform, install from
+the local feed:
+
+```sh
+dotnet tool install --global Mjcheetham.OctopusEnergy.Cli \
+    --add-source ./out/package/release
+octo --help
+```
+
+The index advertises all six native RIDs and the `any` fallback. Before
+publishing it, build every advertised package at the exact same version.
+Publish the RID/fallback packages first and the index last; otherwise installs
+on platforms with missing packages will fail instead of using the fallback.
+
+### GitHub Actions
+
+`.github/workflows/packages.yml` builds and install-tests each native package on
+a matching hosted runner, tests the portable fallback, then assembles the tool
+index and library packages. Download the combined `packages` artifact from the
+workflow run. Packages are not automatically published to a feed.
+
+The workflow runs on pull requests, pushes to `main`, `v*` tags, and manual
+dispatch. Tags such as `v0.1.0` supply the package version; a manual version can
+also be supplied. Other runs use a unique `0.0.0-ci.*` prerelease version.
 
 ## Development
 

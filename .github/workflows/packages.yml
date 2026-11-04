@@ -1,0 +1,199 @@
+name: Packages
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Package version (defaults to a unique CI prerelease version)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Choose package version
+        id: version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if [[ -n "$INPUT_VERSION" ]]; then
+            version="$INPUT_VERSION"
+          elif [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            version="${GITHUB_REF_NAME#v}"
+          else
+            version="0.0.0-ci.${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}"
+          fi
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$ ]]; then
+            echo "Invalid package version." >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  tool:
+    name: Tool (${{ matrix.rid }})
+    needs: version
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - rid: osx-arm64
+            runner: macos-15
+            aot: true
+          - rid: osx-x64
+            runner: macos-15-intel
+            aot: true
+          - rid: linux-arm64
+            runner: ubuntu-24.04-arm
+            aot: true
+          - rid: linux-x64
+            runner: ubuntu-24.04
+            aot: true
+          - rid: win-arm64
+            runner: windows-11-arm
+            aot: true
+          - rid: win-x64
+            runner: windows-2025
+            aot: true
+          - rid: any
+            runner: ubuntu-24.04
+            aot: false
+    env:
+      PACKAGE_VERSION: ${{ needs.version.outputs.version }}
+      TOOL_RID: ${{ matrix.rid }}
+      PUBLISH_AOT: ${{ matrix.aot }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - name: Install Linux NativeAOT prerequisites
+        if: runner.os == 'Linux' && matrix.aot
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang zlib1g-dev
+      - name: Run tests
+        if: matrix.rid == 'any'
+        run: dotnet test octopus-energy.slnx -c Release
+      - name: Pack tool (${{ matrix.rid }})
+        run: |
+          if [[ "$TOOL_RID" == "any" ]]; then
+            dotnet pack src/OctopusEnergy.Cli \
+              -c Release \
+              "-p:Version=$PACKAGE_VERSION" \
+              -p:ToolPackageRuntimeIdentifiers=any \
+              -o "$RUNNER_TEMP/tool-feed"
+          else
+            dotnet pack src/OctopusEnergy.Cli \
+              -c Release \
+              "-p:Version=$PACKAGE_VERSION" \
+              -o "$RUNNER_TEMP/tool-feed"
+          fi
+          dotnet pack src/OctopusEnergy.Cli \
+            -c Release -r "$TOOL_RID" \
+            "-p:Version=$PACKAGE_VERSION" \
+            "-p:PublishAot=$PUBLISH_AOT" \
+            -o "$RUNNER_TEMP/tool-feed"
+      - name: Test installation
+        run: |
+          cat > "$RUNNER_TEMP/tool-install.config" <<EOF
+          <configuration>
+            <packageSources>
+              <clear />
+              <add key="local" value="$RUNNER_TEMP/tool-feed" />
+              <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+            </packageSources>
+            <packageSourceMapping>
+              <packageSource key="local"><package pattern="Mjcheetham.OctopusEnergy.Cli*" /></packageSource>
+              <packageSource key="nuget.org"><package pattern="*" /></packageSource>
+            </packageSourceMapping>
+          </configuration>
+          EOF
+          dotnet tool install Mjcheetham.OctopusEnergy.Cli \
+            --version "$PACKAGE_VERSION" \
+            --tool-path "$RUNNER_TEMP/octo-tool" \
+            --configfile "$RUNNER_TEMP/tool-install.config"
+          tool="$RUNNER_TEMP/octo-tool/octo"
+          if [[ "$RUNNER_OS" == "Windows" ]]; then
+            # .NET global tools have a shim launcher on Windows
+            tool="$(cygpath -u "$RUNNER_TEMP")/octo-tool/octo.cmd"
+          fi
+          "$tool" --help
+          "$tool" usage electricity --help
+          "$tool" api --help
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: octo-${{ matrix.rid }}
+          path: ${{ runner.temp }}/tool-feed/Mjcheetham.OctopusEnergy.Cli.${{ matrix.rid }}.*.nupkg
+          if-no-files-found: error
+
+  packages:
+    name: Assemble packages
+    needs: [version, tool]
+    runs-on: ubuntu-24.04
+    env:
+      PACKAGE_VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: octo-*
+          merge-multiple: true
+          path: artifacts/packages
+      - name: Pack library and .NET tool
+        run: |
+          dotnet pack \
+            -c Release \
+            "-p:Version=$PACKAGE_VERSION" \
+            -o artifacts/packages
+      - name: Test tool installation
+        run: |
+          cat > "$RUNNER_TEMP/tool-install.config" <<EOF
+          <configuration>
+            <packageSources>
+              <clear />
+              <add key="local" value="$GITHUB_WORKSPACE/artifacts/packages" />
+              <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+            </packageSources>
+            <packageSourceMapping>
+              <packageSource key="local"><package pattern="Mjcheetham.OctopusEnergy.Cli*" /></packageSource>
+              <packageSource key="nuget.org"><package pattern="*" /></packageSource>
+            </packageSourceMapping>
+          </configuration>
+          EOF
+          dotnet tool install Mjcheetham.OctopusEnergy.Cli \
+            --version "$PACKAGE_VERSION" \
+            --tool-path "$RUNNER_TEMP/octo-tool" \
+            --configfile "$RUNNER_TEMP/tool-install.config"
+          "$RUNNER_TEMP/octo-tool/octo" --help
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages
+          path: artifacts/packages/*
+          if-no-files-found: error
