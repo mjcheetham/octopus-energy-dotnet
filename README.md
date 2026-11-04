@@ -163,6 +163,24 @@ dotnet publish src/OctopusEnergy.Cli -c Release
 
 Run the executable from the publish directory printed by that command.
 
+## Packaging
+
+Build the `Mjcheetham.OctopusEnergy` NuGet package from the repository root:
+
+```sh
+dotnet pack -c Release
+```
+
+Packages are written to `out/package/release/` as `.nupkg` and `.snupkg` files.
+The package includes the README, MIT license, and repository metadata. The CLI
+and test projects are not packaged.
+
+To supply a release version without editing the project:
+
+```sh
+dotnet pack -c Release -p:PackageVersion=0.1.0
+```
+
 ## Development
 
 The library, CLI, and test projects all live under `src`.

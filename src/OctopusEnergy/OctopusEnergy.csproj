@@ -6,6 +6,23 @@
     <Nullable>enable</Nullable>
     <RootNamespace>Mjcheetham.OctopusEnergy</RootNamespace>
     <IsAotCompatible>true</IsAotCompatible>
+    <IsPackable>true</IsPackable>
+    <PackageId>Mjcheetham.OctopusEnergy</PackageId>
+    <Authors>mjcheetham</Authors>
+    <Description>An unofficial .NET client for querying the Octopus Energy API.</Description>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageProjectUrl>https://github.com/mjcheetham/octopus-energy-dotnet</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/mjcheetham/octopus-energy-dotnet</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
   </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="../../README.md" Pack="true" PackagePath="/" />
+    <None Include="../../LICENSE" Pack="true" PackagePath="/" />
+  </ItemGroup>
 
 </Project>
