@@ -182,14 +182,14 @@ runtime on other supported architectures.
 
 ```sh
 octo account view A-12345678
-octo account view A-12345678 --json
+octo account view A-12345678 --output table
 octo meter-point view --mpan 0012345678901
-octo meter-point view --mpan 0012345678901 --json
-octo usage electricity YOUR_MPAN --serial YOUR_METER_SERIAL
+octo meter-point view --mpan 0012345678901 -o tsv
+octo usage electricity YOUR_MPAN --serial YOUR_METER_SERIAL --output table
 octo usage electricity YOUR_MPAN --serial YOUR_METER_SERIAL --group-by half-hourly
-octo usage gas YOUR_MPRN --serial YOUR_METER_SERIAL --limit 48 --json
+octo usage gas YOUR_MPRN --serial YOUR_METER_SERIAL --limit 48 --output tsv
 octo usage electricity YOUR_MPAN --serial YOUR_METER_SERIAL \
-    --from 2026-10-01 --to 2026-11-01 --group-by day --all --json
+    --from 2026-10-01 --to 2026-11-01 --group-by day --all --output json
 octo api 'products/?is_green=true'
 octo api graphql/ -X POST --input payload.json
 printf '{"query":"YOUR_GRAPHQL_QUERY"}' | octo api graphql/ --input -
@@ -197,17 +197,44 @@ printf '{"query":"YOUR_GRAPHQL_QUERY"}' | octo api graphql/ --input -
 
 Usage defaults to at most 100 readings, newest first. `--limit` changes that
 cap; `--all` fetches every matching page. Use `--oldest-first` to reverse the
-ordering. Output is a tab-separated table unless `--json` is specified.
+ordering. Output defaults to JSON.
 Dates and datetimes without an offset are interpreted as UTC; supplied offsets
 are preserved. Calendar aggregation still uses the API's local timezone.
 
-`account view` groups meter points and serials by property, shows electricity
-import/export direction, and includes move-out dates for former properties.
-Use `--json` for the modeled account details without table formatting.
+`account view --output table` groups meter points and serials by property, shows
+electricity import/export direction, and includes move-out dates for former
+properties. The default JSON output includes the modeled account details.
 
-`meter-point view --mpan` looks up electricity metadata, with `--json` available
-for structured output. The identifier flag makes the fuel explicit; gas lookup
-via `--mprn` is not currently supported.
+`meter-point view --mpan` looks up electricity metadata. The identifier flag makes
+the fuel explicit; gas lookup via `--mprn` is not currently supported.
+
+### Output formats
+
+The typed commands accept `--output` or `-o` with one of:
+
+| Format | Output |
+| --- | --- |
+| `json` | Default: structured JSON, including nested data. |
+| `table` | The existing basic human-readable output with headings and labels. |
+| `tsv` | Tab-separated data only, one item per line, without headers or labels. |
+
+This replaces the previous `--json` switch. TSV column order is fixed:
+
+| Command | TSV columns |
+| --- | --- |
+| `usage electricity` / `usage gas` | Interval start, interval end, consumption. |
+| `meter-point view --mpan` | MPAN, GSP group, profile class. |
+| `account view` | Account number, property ID, fuel, direction, meter point, serial. |
+
+Account TSV contains one row per meter. A meter point with no meters has an empty
+serial field; properties without meter points produce no rows. Gas direction is
+an empty field. Empty results produce no TSV rows, not a status message.
+Tabs and newlines inside text values become spaces so they cannot create extra
+columns or rows. Dates retain their UTC offsets, and numbers use invariant
+formatting.
+
+The `api` command remains a raw-response escape hatch and does not accept
+`--output`; its response body is not reformatted.
 
 Like `gh api`, `api` prints the raw response and supports `-X/--method`,
 repeatable `-H/--header`, and `--input` (a file or `-` for stdin).

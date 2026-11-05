@@ -96,9 +96,11 @@ public sealed class ElectricityMeterPointTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task CliLooksUpElectricityMetadataWithTheMpanFlag(bool asJson)
+    [InlineData(null)]
+    [InlineData("json")]
+    [InlineData("table")]
+    [InlineData("tsv")]
+    public async Task CliLooksUpElectricityMetadataWithTheMpanFlag(string? outputFormat)
     {
         using var httpClient = new HttpClient(new StubHttpMessageHandler((request, ct) =>
         {
@@ -109,9 +111,9 @@ public sealed class ElectricityMeterPointTests
         using var connection = new Connection(new ProductHeaderValue("octo-tests"), httpClient, new Credentials("test-api-key"));
         using var console = new ConsoleCapture();
         using var app = new CliApplication(connection);
-        string[] args = asJson
-            ? ["meter-point", "view", "--mpan", "0012345678901", "--json"]
-            : ["meter-point", "view", "--mpan", "0012345678901"];
+        string[] args = outputFormat is null
+            ? ["meter-point", "view", "--mpan", "0012345678901"]
+            : ["meter-point", "view", "--mpan", "0012345678901", "--output", outputFormat];
 
         int code = await app.RunAsync(args);
 
@@ -119,12 +121,16 @@ public sealed class ElectricityMeterPointTests
         Assert.Empty(console.Error.ToString());
         string output = console.Output.ToString();
 
-        if (asJson)
+        if (outputFormat is null or "json")
         {
             using var json = JsonDocument.Parse(output);
             Assert.Equal("0012345678901", json.RootElement.GetProperty("mpan").GetString());
             Assert.Equal("_A", json.RootElement.GetProperty("gsp").GetString());
             Assert.Equal(1, json.RootElement.GetProperty("profile_class").GetInt32());
+        }
+        else if (outputFormat == "tsv")
+        {
+            Assert.Equal("0012345678901\t_A\t1" + Environment.NewLine, output);
         }
         else
         {

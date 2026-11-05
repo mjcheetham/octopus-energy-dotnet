@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Moq;
 using Mjcheetham.OctopusEnergy.Cli;
@@ -24,7 +25,7 @@ public sealed class CliApplicationTests
 
         using var app = new CliApplication(connection.Object);
         var code = await app.RunAsync(
-            ["usage", "electricity", "1234567890123", "--serial", "METER123", "--json"]);
+            ["usage", "electricity", "1234567890123", "--serial", "METER123"]);
         using var json = JsonDocument.Parse(output.ToString());
 
         Assert.Equal(0, code);
@@ -59,7 +60,7 @@ public sealed class CliApplicationTests
 
         using var app = new CliApplication(connection.Object);
         var code = await app.RunAsync(
-            ["usage", "gas", "1234567890", "--serial", "GAS123", "--limit", "2", "--json"]);
+            ["usage", "gas", "1234567890", "--serial", "GAS123", "--limit", "2", "-o", "json"]);
         using var json = JsonDocument.Parse(output.ToString());
 
         Assert.Equal(0, code);
@@ -82,7 +83,7 @@ public sealed class CliApplicationTests
         using var app = new CliApplication(connection.Object);
         var code = await app.RunAsync(
             ["usage", "gas", "1234567890", "--serial", "GAS123", "--all",
-                "--from", "2026-10-01", "--to", "2026-11-01", "--group-by", "day", "--oldest-first"]);
+                "--from", "2026-10-01", "--to", "2026-11-01", "--group-by", "day", "--oldest-first", "--output", "table"]);
 
         Assert.Equal(0, code);
         Assert.Empty(error.ToString());
@@ -95,6 +96,94 @@ public sealed class CliApplicationTests
                 && uri.Query.Contains("group_by=day")
                 && uri.Query.Contains("order_by=period")),
             It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Theory]
+    [InlineData("--output")]
+    [InlineData("-o")]
+    public async Task UsageTsvContainsOnlyInvariantDataRows(string option)
+    {
+        var connection = CreateConnection();
+        connection.Setup(value => value.Get<ApiPage<ConsumptionReading>>(It.IsAny<Uri>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ApiPage<ConsumptionReading>
+            {
+                Count = 1,
+                Results =
+                [
+                    new ConsumptionReading
+                    {
+                        Consumption = 0.1234567890123456789m,
+                        IntervalStart = new DateTimeOffset(2026, 10, 25, 1, 30, 0, TimeSpan.FromHours(1)),
+                        IntervalEnd = new DateTimeOffset(2026, 10, 25, 1, 0, 0, TimeSpan.Zero)
+                    }
+                ]
+            });
+        using var console = new ConsoleCapture();
+        using var app = new CliApplication(connection.Object);
+        var originalCulture = CultureInfo.CurrentCulture;
+        int code;
+
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("fr-FR");
+            code = await app.RunAsync(
+                ["usage", "electricity", "1234567890123", "--serial", "METER123", option, "tsv"]);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = originalCulture;
+        }
+
+        Assert.Equal(0, code);
+        Assert.Empty(console.Error.ToString());
+        Assert.Equal("2026-10-25T01:30:00.0000000+01:00\t2026-10-25T01:00:00.0000000+00:00\t" +
+            "0.1234567890123456789" + Environment.NewLine, console.Output.ToString());
+    }
+
+    [Fact]
+    public async Task EmptyUsageTsvHasNoHeadersOrMessages()
+    {
+        var connection = CreateConnection();
+        connection.Setup(value => value.Get<ApiPage<ConsumptionReading>>(It.IsAny<Uri>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ApiPage<ConsumptionReading> { Count = 0, Results = [] });
+        using var console = new ConsoleCapture();
+        using var app = new CliApplication(connection.Object);
+
+        int code = await app.RunAsync(
+            ["usage", "gas", "1234567890", "--serial", "GAS123", "--output", "tsv"]);
+
+        Assert.Equal(0, code);
+        Assert.Empty(console.Error.ToString());
+        Assert.Empty(console.Output.ToString());
+    }
+
+    [Theory]
+    [InlineData("usage", "--output", "xml")]
+    [InlineData("account", "--output", "xml")]
+    [InlineData("meter-point", "--output", "xml")]
+    [InlineData("usage", "--output", "1")]
+    [InlineData("usage", "--json", null)]
+    [InlineData("account", "--json", null)]
+    [InlineData("meter-point", "--json", null)]
+    public async Task UnsupportedOutputOptionsFailBeforeRequesting(string command, string option, string? value)
+    {
+        string[] commandArgs = command switch
+        {
+            "account" => ["account", "view", "A-12345678"],
+            "meter-point" => ["meter-point", "view", "--mpan", "0012345678901"],
+            _ => ["usage", "electricity", "1234567890123", "--serial", "METER123"]
+        };
+        string[] outputArgs = value is null ? [option] : [option, value];
+        var connection = new Mock<IConnection>(MockBehavior.Strict);
+        using var console = new ConsoleCapture();
+        using var app = new CliApplication(connection.Object);
+
+        int code = await app.RunAsync(commandArgs.Concat(outputArgs).ToArray());
+
+        Assert.Equal(2, code);
+        Assert.Empty(console.Output.ToString());
+        Assert.NotEmpty(console.Error.ToString());
+        connection.VerifyNoOtherCalls();
     }
 
     [Theory]

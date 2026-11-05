@@ -35,10 +35,7 @@ internal sealed class ConsumptionCommand : Command
     {
         Description = "Return oldest readings first."
     };
-    private readonly Option<bool> _json = new("--json")
-    {
-        Description = "Print a JSON array instead of a table."
-    };
+    private readonly OutputOption _output = new();
 
     public ConsumptionCommand(FuelType fuel, Func<IConnection> getConnection)
         : base(GetCommandName(fuel), $"Read {GetCommandName(fuel)} consumption.")
@@ -67,7 +64,7 @@ internal sealed class ConsumptionCommand : Command
         Add(_limit);
         Add(_all);
         Add(_oldestFirst);
-        Add(_json);
+        Add(_output);
         SetAction(ExecuteAsync);
     }
 
@@ -132,23 +129,27 @@ internal sealed class ConsumptionCommand : Command
             readings = results;
         }
 
-        if (pr.GetValue(_json))
+        OutputFormat outputFormat = pr.GetValue(_output);
+
+        if (outputFormat == OutputFormat.Json)
         {
             await output.WriteLineAsync(JsonSerializer.Serialize(
                 readings, CliJsonSerializerContext.Default.ConsumptionReadings));
+            return 0;
         }
-        else
+
+        if (outputFormat == OutputFormat.Table)
         {
             string unit = _fuel == FuelType.Electricity ? "kWh" : "API units";
             await output.WriteLineAsync($"START\tEND\tCONSUMPTION ({unit})");
+        }
 
-            foreach (ConsumptionReading reading in readings)
-            {
-                await output.WriteLineAsync(
-                    $"{reading.IntervalStart.ToString("O", CultureInfo.InvariantCulture)}\t" +
-                    $"{reading.IntervalEnd.ToString("O", CultureInfo.InvariantCulture)}\t" +
-                    reading.Consumption.ToString(CultureInfo.InvariantCulture));
-            }
+        foreach (ConsumptionReading reading in readings)
+        {
+            await output.WriteLineAsync(
+                $"{reading.IntervalStart.ToString("O", CultureInfo.InvariantCulture)}\t" +
+                $"{reading.IntervalEnd.ToString("O", CultureInfo.InvariantCulture)}\t" +
+                reading.Consumption.ToString(CultureInfo.InvariantCulture));
         }
 
         return 0;

@@ -12,10 +12,7 @@ internal sealed class MeterPointViewCommand : Command
         Description = "Electricity meter point's MPAN.",
         Required = true
     };
-    private readonly Option<bool> _json = new("--json")
-    {
-        Description = "Print the meter-point details as JSON."
-    };
+    private readonly OutputOption _output = new();
 
     public MeterPointViewCommand(Func<IConnection> getConnection)
         : base("view", "Look up an electricity MPAN's GSP group and profile class.")
@@ -23,7 +20,7 @@ internal sealed class MeterPointViewCommand : Command
         _getConnection = getConnection;
 
         Add(_mpan);
-        Add(_json);
+        Add(_output);
         SetAction(ExecuteAsync);
     }
 
@@ -32,11 +29,19 @@ internal sealed class MeterPointViewCommand : Command
         var client = new OctopusClient(_getConnection());
         ElectricityMeterPointDetails meterPoint = await client.Electricity.MeterPoints.Get(pr.GetValue(_mpan)!, ct);
         var output = pr.InvocationConfiguration.Output;
+        OutputFormat outputFormat = pr.GetValue(_output);
 
-        if (pr.GetValue(_json))
+        if (outputFormat == OutputFormat.Json)
         {
             await output.WriteLineAsync(JsonSerializer.Serialize(
                 meterPoint, CliJsonSerializerContext.Default.ElectricityMeterPointDetails));
+            return 0;
+        }
+
+        if (outputFormat == OutputFormat.Tsv)
+        {
+            await TsvWriter.WriteRowAsync(output, meterPoint.Mpan, meterPoint.Gsp,
+                meterPoint.ProfileClass.ToString(CultureInfo.InvariantCulture));
             return 0;
         }
 

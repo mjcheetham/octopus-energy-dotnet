@@ -11,10 +11,7 @@ internal sealed class AccountViewCommand : Command
     {
         Description = "Account number from your bill or dashboard, for example A-12345678."
     };
-    private readonly Option<bool> _json = new("--json")
-    {
-        Description = "Print account and meter details as JSON instead of tables."
-    };
+    private readonly OutputOption _output = new();
 
     public AccountViewCommand(Func<IConnection> getConnection)
         : base("view", "View a known account's properties, meter points, and meter serial numbers.")
@@ -22,7 +19,7 @@ internal sealed class AccountViewCommand : Command
         _getConnection = getConnection;
 
         Add(_accountNumber);
-        Add(_json);
+        Add(_output);
         SetAction(ExecuteAsync);
     }
 
@@ -31,10 +28,31 @@ internal sealed class AccountViewCommand : Command
         var client = new OctopusClient(_getConnection());
         Account account = await client.Accounts.Get(pr.GetValue(_accountNumber)!, ct);
         var output = pr.InvocationConfiguration.Output;
+        OutputFormat outputFormat = pr.GetValue(_output);
 
-        if (pr.GetValue(_json))
+        if (outputFormat == OutputFormat.Json)
         {
             await output.WriteLineAsync(JsonSerializer.Serialize(account, CliJsonSerializerContext.Default.Account));
+            return 0;
+        }
+
+        if (outputFormat == OutputFormat.Tsv)
+        {
+            foreach (AccountProperty property in account.Properties)
+            {
+                foreach (ElectricityMeterPoint meterPoint in property.ElectricityMeterPoints)
+                {
+                    await WriteTsvMeterPointAsync(output, account.Number, property.Id,
+                        "electricity", meterPoint.IsExport ? "export" : "import", meterPoint.Mpan, meterPoint.Meters);
+                }
+
+                foreach (GasMeterPoint meterPoint in property.GasMeterPoints)
+                {
+                    await WriteTsvMeterPointAsync(output, account.Number, property.Id,
+                        "gas", null, meterPoint.Mprn, meterPoint.Meters);
+                }
+            }
+
             return 0;
         }
 
@@ -101,6 +119,24 @@ internal sealed class AccountViewCommand : Command
         foreach (Meter meter in meters)
         {
             await output.WriteLineAsync($"{fuel}\t{direction}\t{meterPoint}\t{meter.SerialNumber}");
+        }
+    }
+
+    private static async Task WriteTsvMeterPointAsync(
+        TextWriter output,
+        string accountNumber,
+        long propertyId,
+        string fuel,
+        string? direction,
+        string meterPoint,
+        IReadOnlyList<Meter> meters)
+    {
+        IEnumerable<string> serials = meters.Count == 0 ? [string.Empty] : meters.Select(meter => meter.SerialNumber);
+
+        foreach (string serial in serials)
+        {
+            await TsvWriter.WriteRowAsync(output, accountNumber, propertyId.ToString(CultureInfo.InvariantCulture),
+                fuel, direction, meterPoint, serial);
         }
     }
 }

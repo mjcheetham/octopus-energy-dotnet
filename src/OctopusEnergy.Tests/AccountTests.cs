@@ -174,7 +174,7 @@ public sealed class AccountTests
         using var console = new ConsoleCapture();
         using var app = new CliApplication(connection);
 
-        int code = await app.RunAsync(["account", "view", accountNumber]);
+        int code = await app.RunAsync(["account", "view", accountNumber, "--output", "table"]);
 
         Assert.Equal(0, code);
         Assert.Empty(console.Error.ToString());
@@ -199,7 +199,7 @@ public sealed class AccountTests
         using var console = new ConsoleCapture();
         using var app = new CliApplication(connection);
 
-        int code = await app.RunAsync(["account", "view", "A-12345678", "--json"]);
+        int code = await app.RunAsync(["account", "view", "A-12345678"]);
         using var json = JsonDocument.Parse(console.Output.ToString());
 
         Assert.Equal(0, code);
@@ -214,6 +214,72 @@ public sealed class AccountTests
         Assert.Equal(TimeSpan.FromHours(1), properties[1].GetProperty("moved_in_at").GetDateTimeOffset().Offset);
     }
 
+    [Fact]
+    public async Task CliTsvHasOneDataRowPerMeterAndNoPropertyBanners()
+    {
+        using var httpClient = CreateHttpClient();
+        using var connection = new Connection(new ProductHeaderValue("octo-tests"), httpClient, new Credentials("test-api-key"));
+        using var console = new ConsoleCapture();
+        using var app = new CliApplication(connection);
+
+        int code = await app.RunAsync(["account", "view", "A-12345678", "-o", "tsv"]);
+
+        Assert.Equal(0, code);
+        Assert.Empty(console.Error.ToString());
+        Assert.Equal(string.Join(Environment.NewLine,
+            "A-12345678\t101\telectricity\timport\t0012345678901\tOLD123",
+            "A-12345678\t101\telectricity\timport\t0012345678901\t000123",
+            "A-12345678\t101\telectricity\texport\t0012345678902\t000123",
+            "A-12345678\t101\tgas\t\t0012345678\tGAS123",
+            "A-12345678\t101\tgas\t\t0012345679\t",
+            "A-12345678\t102\tgas\t\t0012345680\tFORMERGAS") + Environment.NewLine,
+            console.Output.ToString());
+    }
+
+    [Fact]
+    public async Task CliTsvKeepsTextWithinItsRowAndColumn()
+    {
+        const string response = """
+            {"number":"A-12345678","properties":[{
+              "id":101,
+              "electricity_meter_points":[{
+                "mpan":"0012345678901",
+                "is_export":false,
+                "meters":[{"serial_number":"METER\tONE\r\nTWO"}]
+              }],
+              "gas_meter_points":[]
+            }]}
+            """;
+        using var httpClient = CreateHttpClient(response);
+        using var connection = new Connection(new ProductHeaderValue("octo-tests"), httpClient, new Credentials("test-api-key"));
+        using var console = new ConsoleCapture();
+        using var app = new CliApplication(connection);
+
+        int code = await app.RunAsync(["account", "view", "A-12345678", "--output", "tsv"]);
+
+        Assert.Equal(0, code);
+        Assert.Empty(console.Error.ToString());
+        Assert.Equal("A-12345678\t101\telectricity\timport\t0012345678901\tMETER ONE TWO" +
+            Environment.NewLine, console.Output.ToString());
+    }
+
+    [Theory]
+    [InlineData("""{"number":"A-12345678","properties":[]}""")]
+    [InlineData("""{"number":"A-12345678","properties":[{"id":101,"electricity_meter_points":[],"gas_meter_points":[]}]}""")]
+    public async Task CliTsvWithoutMetersHasNoHeadersOrMessages(string response)
+    {
+        using var httpClient = CreateHttpClient(response);
+        using var connection = new Connection(new ProductHeaderValue("octo-tests"), httpClient, new Credentials("test-api-key"));
+        using var console = new ConsoleCapture();
+        using var app = new CliApplication(connection);
+
+        int code = await app.RunAsync(["account", "view", "A-12345678", "--output", "tsv"]);
+
+        Assert.Equal(0, code);
+        Assert.Empty(console.Error.ToString());
+        Assert.Empty(console.Output.ToString());
+    }
+
     [Theory]
     [InlineData("""{"number":"A-12345678","properties":[]}""", "No properties found.")]
     [InlineData("""{"number":"A-12345678","properties":[{"id":101,"electricity_meter_points":[],"gas_meter_points":[]}]}""",
@@ -225,7 +291,7 @@ public sealed class AccountTests
         using var console = new ConsoleCapture();
         using var app = new CliApplication(connection);
 
-        int code = await app.RunAsync(["account", "view", "A-12345678"]);
+        int code = await app.RunAsync(["account", "view", "A-12345678", "--output", "table"]);
 
         Assert.Equal(0, code);
         Assert.Empty(console.Error.ToString());
