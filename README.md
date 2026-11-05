@@ -4,9 +4,9 @@ A .NET 10 class library for the Octopus Energy REST API, initially focused on
 electricity and gas consumption. The library has no NuGet dependencies.
 
 The API follows Octokit's composition style: `OctopusClient` takes an
-`IConnection`, then exposes `Accounts`, `Electricity.Consumption`, and
-`Gas.Consumption` subclients. Client interfaces support mocking without making
-HTTP requests.
+`IConnection`, then exposes `Accounts`, `Electricity.MeterPoints`,
+`Electricity.Consumption`, and `Gas.Consumption` subclients. Client interfaces
+support mocking without making HTTP requests.
 
 ## Disclaimer
 
@@ -108,6 +108,24 @@ implemented.
 Account numbers are normalized to uppercase using invariant casing, so
 `a-12345678` and `A-12345678` work identically in the library and CLI.
 
+### Electricity meter-point lookup
+
+Look up metadata for a known electricity MPAN:
+
+```csharp
+var meterPoint = await client.Electricity.MeterPoints.Get("0012345678901");
+Console.WriteLine($"{meterPoint.Mpan}: GSP {meterPoint.Gsp}, profile class {meterPoint.ProfileClass}");
+```
+
+This calls `GET /v1/electricity-meter-points/{mpan}/` and returns
+`ElectricityMeterPointDetails`: the MPAN, electricity GSP group identifier
+(`Gsp`, such as `_A`), and profile class. It does not return meter serials or
+account ownership details; use `Accounts.Get` for the account's meters.
+A missing lookup returns the API's error as `ApiException`.
+
+The documented REST API has no corresponding standalone MPRN lookup, so
+`Gas.MeterPoints` is not provided.
+
 ## Connections and errors
 
 The default base address is `https://api.octopus.energy/v1/`. Supply another
@@ -165,6 +183,8 @@ runtime on other supported architectures.
 ```sh
 octo account view A-12345678
 octo account view A-12345678 --json
+octo meter-point view --mpan 0012345678901
+octo meter-point view --mpan 0012345678901 --json
 octo usage electricity YOUR_MPAN --serial YOUR_METER_SERIAL
 octo usage electricity YOUR_MPAN --serial YOUR_METER_SERIAL --group-by half-hourly
 octo usage gas YOUR_MPRN --serial YOUR_METER_SERIAL --limit 48 --json
@@ -184,6 +204,10 @@ are preserved. Calendar aggregation still uses the API's local timezone.
 `account view` groups meter points and serials by property, shows electricity
 import/export direction, and includes move-out dates for former properties.
 Use `--json` for the modeled account details without table formatting.
+
+`meter-point view --mpan` looks up electricity metadata, with `--json` available
+for structured output. The identifier flag makes the fuel explicit; gas lookup
+via `--mprn` is not currently supported.
 
 Like `gh api`, `api` prints the raw response and supports `-X/--method`,
 repeatable `-H/--header`, and `--input` (a file or `-` for stdin).

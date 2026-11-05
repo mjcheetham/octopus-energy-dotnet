@@ -177,6 +177,7 @@ public sealed class CliApplicationTests
         Assert.Equal(0, code);
         Assert.Empty(error.ToString());
         Assert.Contains("account", output.ToString());
+        Assert.Contains("meter-point", output.ToString());
         Assert.Contains("usage", output.ToString());
         Assert.Contains("api", output.ToString());
     }

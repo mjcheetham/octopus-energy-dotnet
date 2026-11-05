@@ -11,6 +11,7 @@ namespace Mjcheetham.OctopusEnergy;
     Converters = [typeof(ApiDateTimeOffsetConverter)])]
 [JsonSerializable(typeof(ApiPage<ConsumptionReading>))]
 [JsonSerializable(typeof(Account))]
+[JsonSerializable(typeof(ElectricityMeterPointDetails))]
 internal partial class ApiJsonSerializerContext : JsonSerializerContext
 {
 }
