@@ -5,6 +5,7 @@ namespace Mjcheetham.OctopusEnergy.Cli.Commands;
 internal sealed class ApiCommand : Command
 {
     private readonly Func<IConnection> _getConnection;
+    private readonly IStdio _stdio;
     private readonly Argument<string> _endpoint = new("endpoint")
     {
         Description = "Endpoint relative to /v1/, or a URL within the API base address."
@@ -22,10 +23,11 @@ internal sealed class ApiCommand : Command
         Description = "File containing the raw request body; use - for stdin."
     };
 
-    public ApiCommand(Func<IConnection> getConnection)
+    public ApiCommand(Func<IConnection> getConnection, IStdio stdio)
         : base("api", "Make an authenticated API request and print its response body.")
     {
         _getConnection = getConnection;
+        _stdio = stdio;
 
         Arguments.Add(_endpoint);
         Options.Add(_method);
@@ -36,7 +38,7 @@ internal sealed class ApiCommand : Command
 
     private async Task<int> ExecuteAsync(ParseResult pr, CancellationToken ct)
     {
-        var output = pr.InvocationConfiguration.Output;
+        var output = _stdio.Out.Profile.Out.Writer;
         var requestHeaders = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var header in pr.GetValue(_headers) ?? [])

@@ -9,18 +9,26 @@ namespace Mjcheetham.OctopusEnergy.Cli;
 public sealed class CliApplication : IDisposable
 {
     private readonly bool _ownsConnection;
-    private IConnection? _connection;
+    private readonly Lazy<IConnection> _connection;
+    private readonly IStdio _stdio;
 
     private bool _disposed;
 
-    public CliApplication() : this(null, true) { }
+    public CliApplication() : this(Stdio.CreateDefault()) { }
 
-    public CliApplication(IConnection connection) : this(connection, false) { }
+    public CliApplication(IConnection connection) : this(connection, Stdio.CreateDefault()) { }
 
-    private CliApplication(IConnection? connection, bool ownsConnection)
+    public CliApplication(IStdio stdio) : this(null, true, stdio) { }
+
+    public CliApplication(IConnection connection, IStdio stdio) : this(connection, false, stdio) { }
+
+    private CliApplication(IConnection? connection, bool ownsConnection, IStdio stdio)
     {
-        _connection = connection;
+        ArgumentNullException.ThrowIfNull(stdio);
+
+        _connection = new Lazy<IConnection>(() => connection ?? CreateConnection());
         _ownsConnection = ownsConnection;
+        _stdio = stdio;
     }
 
     public async Task<int> RunAsync(string[] args, CancellationToken ct = default)
@@ -28,15 +36,21 @@ public sealed class CliApplication : IDisposable
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(args);
 
+        IConnection GetConnection() => _connection.Value;
+
         var root = new RootCommand("Query the Octopus Energy API.")
         {
-            new AccountCommand(GetConnection),
-            new MeterPointCommand(GetConnection),
-            new UsageCommand(GetConnection),
-            new ApiCommand(GetConnection)
+            new AccountCommand(GetConnection, _stdio),
+            new MeterPointCommand(GetConnection, _stdio),
+            new UsageCommand(GetConnection, _stdio),
+            new ApiCommand(GetConnection, _stdio)
         };
 
         ParseResult pr = root.Parse(args.Length == 0 ? ["--help"] : args);
+
+        pr.InvocationConfiguration.Output = _stdio.Out.Profile.Out.Writer;
+        pr.InvocationConfiguration.Error = _stdio.Err.Profile.Out.Writer;
+
         var error = pr.InvocationConfiguration.Error;
 
         if (pr.Errors.Count != 0)
@@ -89,13 +103,8 @@ public sealed class CliApplication : IDisposable
         }
     }
 
-    private IConnection GetConnection()
+    private static IConnection CreateConnection()
     {
-        if (_connection is not null)
-        {
-            return _connection;
-        }
-
         string? apiKey = Environment.GetEnvironmentVariable("OCTOPUS_API_KEY");
 
         if (string.IsNullOrWhiteSpace(apiKey))
@@ -103,8 +112,7 @@ public sealed class CliApplication : IDisposable
             throw new AuthenticationException("Set OCTOPUS_API_KEY to authenticate with Octopus Energy.");
         }
 
-        _connection = new Connection(new ProductHeaderValue("octo-cli"), new Credentials(apiKey));
-        return _connection;
+        return new Connection(new ProductHeaderValue("octo-cli"), new Credentials(apiKey));
     }
 
     public void Dispose()
@@ -116,7 +124,7 @@ public sealed class CliApplication : IDisposable
 
         _disposed = true;
 
-        if (_ownsConnection && _connection is IDisposable disposable)
+        if (_ownsConnection && _connection is { IsValueCreated: true, Value: IDisposable disposable })
         {
             disposable.Dispose();
         }

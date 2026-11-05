@@ -8,6 +8,97 @@ namespace Mjcheetham.OctopusEnergy.Tests;
 [Collection(nameof(CliConsoleCollection))]
 public sealed class CliApplicationTests
 {
+    [Theory]
+    [InlineData("json")]
+    [InlineData("tsv")]
+    [InlineData("table")]
+    public async Task InjectedOutputReceivesTheRequestedFormat(string format)
+    {
+        var connection = CreateConnection();
+        connection.Setup(value => value.Get<ElectricityMeterPointDetails>(It.IsAny<Uri>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ElectricityMeterPointDetails { Mpan = "0012345678901", Gsp = "_A", ProfileClass = 1 });
+        using var console = new ConsoleCapture();
+        console.Out.Profile.Width = format == "table" ? 160 : 8;
+        using var app = new CliApplication(connection.Object, console);
+
+        int code = await app.RunAsync(
+            ["meter-point", "view", "--mpan", "0012345678901", "-o", format]);
+
+        Assert.Equal(0, code);
+        Assert.Empty(console.Error.ToString());
+        string text = console.Output.ToString();
+
+        switch (format)
+        {
+            case "json":
+                using (var json = JsonDocument.Parse(text))
+                {
+                    Assert.Equal("0012345678901", json.RootElement.GetProperty("mpan").GetString());
+                    Assert.Equal("_A", json.RootElement.GetProperty("gsp").GetString());
+                }
+                break;
+            case "tsv":
+                Assert.Equal("0012345678901\t_A\t1" + Environment.NewLine, text);
+                break;
+            case "table":
+                Assert.Contains("MPAN", text);
+                Assert.Contains("0012345678901", text);
+                break;
+        }
+    }
+
+    [Fact]
+    public async Task InjectedOutputReceivesHelpWithoutCredentials()
+    {
+        using var console = new ConsoleCapture();
+        using var app = new CliApplication(console);
+
+        int code = await app.RunAsync(["--help"]);
+
+        Assert.Equal(0, code);
+        Assert.Contains("account", console.Output.ToString());
+        Assert.Contains("usage", console.Output.ToString());
+        Assert.Empty(console.Error.ToString());
+    }
+
+    [Theory]
+    [InlineData("--unknown", null)]
+    [InlineData("--limit", "0")]
+    public async Task InjectedErrorReceivesParseAndExecutionErrors(string option, string? value)
+    {
+        var connection = new Mock<IConnection>(MockBehavior.Strict);
+        using var console = new ConsoleCapture();
+        using var app = new CliApplication(connection.Object, console);
+        string[] commandArgs = ["usage", "electricity", "1234567890123", "--serial", "METER123"];
+        string[] optionArgs = value is null ? [option] : [option, value];
+
+        int code = await app.RunAsync(commandArgs.Concat(optionArgs).ToArray());
+
+        Assert.Equal(2, code);
+        Assert.Empty(console.Output.ToString());
+        Assert.NotEmpty(console.Error.ToString());
+        connection.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task InjectedOutputPreservesTheRawApiResponse()
+    {
+        const string response = "[red]plain text, not markup[/]\t012345678901234567890123456789\n";
+        var connection = new Mock<IConnection>(MockBehavior.Strict);
+        connection.Setup(value => value.Send(HttpMethod.Get, It.IsAny<Uri>(), null,
+            It.IsAny<IReadOnlyDictionary<string, string>?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(response);
+        using var console = new ConsoleCapture();
+        console.Out.Profile.Width = 8;
+        using var app = new CliApplication(connection.Object, console);
+
+        int code = await app.RunAsync(["api", "products/"]);
+
+        Assert.Equal(0, code);
+        Assert.Equal(response, console.Output.ToString());
+        Assert.Empty(console.Error.ToString());
+    }
+
     [Fact]
     public async Task UsageDefaultsTo100WithoutFetchingAnotherPage()
     {
@@ -23,7 +114,7 @@ public sealed class CliApplicationTests
         var output = console.Output;
         var error = console.Error;
 
-        using var app = new CliApplication(connection.Object);
+        using var app = new CliApplication(connection.Object, console);
         var code = await app.RunAsync(
             ["usage", "electricity", "1234567890123", "--serial", "METER123"]);
         using var json = JsonDocument.Parse(output.ToString());
@@ -58,7 +149,7 @@ public sealed class CliApplicationTests
         var output = console.Output;
         var error = console.Error;
 
-        using var app = new CliApplication(connection.Object);
+        using var app = new CliApplication(connection.Object, console);
         var code = await app.RunAsync(
             ["usage", "gas", "1234567890", "--serial", "GAS123", "--limit", "2", "-o", "json"]);
         using var json = JsonDocument.Parse(output.ToString());
@@ -80,7 +171,7 @@ public sealed class CliApplicationTests
         var output = console.Output;
         var error = console.Error;
 
-        using var app = new CliApplication(connection.Object);
+        using var app = new CliApplication(connection.Object, console);
         var code = await app.RunAsync(
             ["usage", "gas", "1234567890", "--serial", "GAS123", "--all",
                 "--from", "2026-10-01", "--to", "2026-11-01", "--group-by", "day", "--oldest-first", "--output", "table"]);
@@ -119,7 +210,7 @@ public sealed class CliApplicationTests
                 ]
             });
         using var console = new ConsoleCapture();
-        using var app = new CliApplication(connection.Object);
+        using var app = new CliApplication(connection.Object, console);
         var originalCulture = CultureInfo.CurrentCulture;
         int code;
 
@@ -147,7 +238,7 @@ public sealed class CliApplicationTests
         connection.Setup(value => value.Get<ApiPage<ConsumptionReading>>(It.IsAny<Uri>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new ApiPage<ConsumptionReading> { Count = 0, Results = [] });
         using var console = new ConsoleCapture();
-        using var app = new CliApplication(connection.Object);
+        using var app = new CliApplication(connection.Object, console);
 
         int code = await app.RunAsync(
             ["usage", "gas", "1234567890", "--serial", "GAS123", "--output", "tsv"]);
@@ -155,6 +246,115 @@ public sealed class CliApplicationTests
         Assert.Equal(0, code);
         Assert.Empty(console.Error.ToString());
         Assert.Empty(console.Output.ToString());
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("table")]
+    [InlineData("tsv")]
+    public async Task SelectedUsageFieldsFollowTheRequestedColumnOrder(string? format)
+    {
+        var connection = CreateConnection();
+        connection.Setup(value => value.Get<ApiPage<ConsumptionReading>>(It.IsAny<Uri>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ApiPage<ConsumptionReading>
+            {
+                Count = 1,
+                Results =
+                [
+                    new ConsumptionReading
+                    {
+                        Consumption = 0.1234567890123456789m,
+                        IntervalStart = new DateTimeOffset(2026, 10, 25, 1, 30, 0, TimeSpan.FromHours(1)),
+                        IntervalEnd = new DateTimeOffset(2026, 10, 25, 1, 0, 0, TimeSpan.Zero)
+                    }
+                ]
+            });
+        using var console = new ConsoleCapture();
+        using var app = new CliApplication(connection.Object, console);
+        string[] outputArgs = format is null ? [] : ["-o", format];
+
+        int code = await app.RunAsync(
+            ["usage", "electricity", "1234567890123", "--serial", "METER123",
+                "--fields", "consumption, interval_start", ..outputArgs]);
+
+        Assert.Equal(0, code);
+        Assert.Empty(console.Error.ToString());
+
+        if (format == "tsv")
+        {
+            Assert.Equal("0.1234567890123456789\t2026-10-25T01:30:00.0000000+01:00" +
+                Environment.NewLine, console.Output.ToString());
+        }
+        else
+        {
+            string[][] expected =
+            [
+                ["CONSUMPTION (kWh)", "START"],
+                ["0.1234567890123456789", "2026-10-25T01:30:00.0000000+01:00"]
+            ];
+            Assert.Equal(expected, console.GetTableRows());
+        }
+    }
+
+    [Theory]
+    [InlineData("table")]
+    [InlineData("tsv")]
+    public async Task SelectedUsageFieldsHandleEmptyResults(string format)
+    {
+        var connection = CreateConnection();
+        connection.Setup(value => value.Get<ApiPage<ConsumptionReading>>(It.IsAny<Uri>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ApiPage<ConsumptionReading> { Count = 0, Results = [] });
+        using var console = new ConsoleCapture();
+        using var app = new CliApplication(connection.Object, console);
+
+        int code = await app.RunAsync(
+            ["usage", "gas", "1234567890", "--serial", "GAS123",
+                "-o", format, "--fields", "consumption"]);
+
+        Assert.Equal(0, code);
+        Assert.Empty(console.Error.ToString());
+        if (format == "tsv")
+        {
+            Assert.Empty(console.Output.ToString());
+        }
+        else
+        {
+            Assert.Equal(["CONSUMPTION (API units)"], Assert.Single(console.GetTableRows()));
+        }
+    }
+
+    [Theory]
+    [InlineData("usage", "unknown", "tsv")]
+    [InlineData("account", "unknown", "table")]
+    [InlineData("meter-point", "unknown", "tsv")]
+    [InlineData("meter-point", "mpan", "json")]
+    [InlineData("meter-point", "", "tsv")]
+    [InlineData("meter-point", null, "tsv")]
+    [InlineData("meter-point", "mpan,,gsp", "tsv")]
+    [InlineData("meter-point", "mpan", "xml")]
+    [InlineData("api", "mpan", "table")]
+    public async Task InvalidFieldSelectionFailsBeforeRequesting(string command, string? fields, string? format)
+    {
+        string[] commandArgs = command switch
+        {
+            "account" => ["account", "view", "A-12345678"],
+            "meter-point" => ["meter-point", "view", "--mpan", "0012345678901"],
+            "api" => ["api", "products/"],
+            _ => ["usage", "electricity", "1234567890123", "--serial", "METER123"]
+        };
+        string[] fieldArgs = fields is null ? ["--fields"] : ["--fields", fields];
+        string[] outputArgs = format is null ? [] : ["-o", format];
+        var connection = new Mock<IConnection>(MockBehavior.Strict);
+        using var console = new ConsoleCapture();
+        using var app = new CliApplication(connection.Object, console);
+
+        int code = await app.RunAsync(
+            commandArgs.Concat(fieldArgs).Concat(outputArgs).ToArray());
+
+        Assert.Equal(2, code);
+        Assert.Empty(console.Output.ToString());
+        Assert.NotEmpty(console.Error.ToString());
+        connection.VerifyNoOtherCalls();
     }
 
     [Theory]
@@ -176,7 +376,7 @@ public sealed class CliApplicationTests
         string[] outputArgs = value is null ? [option] : [option, value];
         var connection = new Mock<IConnection>(MockBehavior.Strict);
         using var console = new ConsoleCapture();
-        using var app = new CliApplication(connection.Object);
+        using var app = new CliApplication(connection.Object, console);
 
         int code = await app.RunAsync(commandArgs.Concat(outputArgs).ToArray());
 
@@ -198,7 +398,7 @@ public sealed class CliApplicationTests
         using var console = new ConsoleCapture();
         var error = console.Error;
 
-        using var app = new CliApplication(connection.Object);
+        using var app = new CliApplication(connection.Object, console);
         var code = await app.RunAsync(
             ["usage", "electricity", "1234567890123", "--serial", "METER123", option, value]);
 
@@ -213,7 +413,7 @@ public sealed class CliApplicationTests
         var connection = new Mock<IConnection>(MockBehavior.Strict);
         using var console = new ConsoleCapture();
 
-        using var app = new CliApplication(connection.Object);
+        using var app = new CliApplication(connection.Object, console);
         var code = await app.RunAsync(
             ["usage", "electricity", "123", "--serial", "METER123", "--all", "--limit", "10"]);
 
@@ -244,7 +444,7 @@ public sealed class CliApplicationTests
             args.AddRange(["-X", method]);
         }
 
-        using var app = new CliApplication(connection.Object);
+        using var app = new CliApplication(connection.Object, console);
         var code = await app.RunAsync(args.ToArray());
 
         Assert.Equal(0, code);
@@ -260,7 +460,7 @@ public sealed class CliApplicationTests
         var output = console.Output;
         var error = console.Error;
 
-        using var app = new CliApplication();
+        using var app = new CliApplication(console);
         var code = await app.RunAsync(["--help"]);
 
         Assert.Equal(0, code);
@@ -279,7 +479,7 @@ public sealed class CliApplicationTests
             It.IsAny<IReadOnlyDictionary<string, string>?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync("");
         using var console = new ConsoleCapture();
-        using var app = new CliApplication(connection.Object);
+        using var app = new CliApplication(connection.Object, console);
 
         Assert.Equal(0, await app.RunAsync(["api", "products/"]));
         Assert.Equal(0, await app.RunAsync(["api", "graphql/"]));
@@ -291,7 +491,8 @@ public sealed class CliApplicationTests
     [Fact]
     public async Task DisposedApplicationRejectsFurtherCommands()
     {
-        using var app = new CliApplication(new Mock<IConnection>(MockBehavior.Strict).Object);
+        using var console = new ConsoleCapture();
+        using var app = new CliApplication(new Mock<IConnection>(MockBehavior.Strict).Object, console);
         app.Dispose();
 
         await Assert.ThrowsAsync<ObjectDisposedException>(() => app.RunAsync(["--help"]));

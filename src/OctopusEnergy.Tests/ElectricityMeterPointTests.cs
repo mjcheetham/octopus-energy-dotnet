@@ -110,7 +110,7 @@ public sealed class ElectricityMeterPointTests
         }));
         using var connection = new Connection(new ProductHeaderValue("octo-tests"), httpClient, new Credentials("test-api-key"));
         using var console = new ConsoleCapture();
-        using var app = new CliApplication(connection);
+        using var app = new CliApplication(connection, console);
         string[] args = outputFormat is null
             ? ["meter-point", "view", "--mpan", "0012345678901"]
             : ["meter-point", "view", "--mpan", "0012345678901", "--output", outputFormat];
@@ -134,9 +134,12 @@ public sealed class ElectricityMeterPointTests
         }
         else
         {
-            Assert.Contains("MPAN\t0012345678901", output);
-            Assert.Contains("GSP GROUP\t_A", output);
-            Assert.Contains("PROFILE CLASS\t1", output);
+            string[][] expected =
+            [
+                ["MPAN", "GSP GROUP", "PROFILE CLASS"],
+                ["0012345678901", "_A", "1"]
+            ];
+            Assert.Equal(expected, console.GetTableRows());
         }
     }
 
@@ -145,7 +148,7 @@ public sealed class ElectricityMeterPointTests
     {
         var connection = new Mock<IConnection>(MockBehavior.Strict);
         using var console = new ConsoleCapture();
-        using var app = new CliApplication(connection.Object);
+        using var app = new CliApplication(connection.Object, console);
 
         int code = await app.RunAsync(["meter-point", "view"]);
 
@@ -154,12 +157,45 @@ public sealed class ElectricityMeterPointTests
         connection.VerifyNoOtherCalls();
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("table")]
+    [InlineData("tsv")]
+    public async Task CliSelectedMeterPointFieldsHaveTheRequestedColumnOrder(string? format)
+    {
+        using var httpClient = CreateHttpClient(Response);
+        using var connection = new Connection(new ProductHeaderValue("octo-tests"), httpClient, new Credentials("test-api-key"));
+        using var console = new ConsoleCapture();
+        using var app = new CliApplication(connection, console);
+        string[] outputArgs = format is null ? [] : ["-o", format];
+
+        int code = await app.RunAsync(
+            ["meter-point", "view", "--mpan", "0012345678901", "--fields", "gsp,mpan", .. outputArgs]);
+
+        Assert.Equal(0, code);
+        Assert.Empty(console.Error.ToString());
+
+        if (format == "tsv")
+        {
+            Assert.Equal("_A\t0012345678901" + Environment.NewLine, console.Output.ToString());
+        }
+        else
+        {
+            string[][] expected =
+            [
+                ["GSP GROUP", "MPAN"],
+                ["_A", "0012345678901"]
+            ];
+            Assert.Equal(expected, console.GetTableRows());
+        }
+    }
+
     [Fact]
     public async Task CliDoesNotTreatAnMprnAsAnMpan()
     {
         var connection = new Mock<IConnection>(MockBehavior.Strict);
         using var console = new ConsoleCapture();
-        using var app = new CliApplication(connection.Object);
+        using var app = new CliApplication(connection.Object, console);
 
         int code = await app.RunAsync(["meter-point", "view", "--mprn", "0012345678"]);
 
@@ -173,7 +209,7 @@ public sealed class ElectricityMeterPointTests
     {
         var connection = new Mock<IConnection>(MockBehavior.Strict);
         using var console = new ConsoleCapture();
-        using var app = new CliApplication(connection.Object);
+        using var app = new CliApplication(connection.Object, console);
 
         int code = await app.RunAsync(["meter-point", "view", "--help"]);
 
@@ -181,6 +217,8 @@ public sealed class ElectricityMeterPointTests
         Assert.Empty(console.Error.ToString());
         Assert.Contains("electricity", console.Output.ToString());
         Assert.Contains("--mpan", console.Output.ToString());
+        Assert.Contains("--fields", console.Output.ToString());
+        Assert.Contains("mpan, gsp, profile_class", console.Output.ToString());
         connection.VerifyNoOtherCalls();
     }
 
@@ -191,7 +229,7 @@ public sealed class ElectricityMeterPointTests
         using var httpClient = CreateHttpClient(response, HttpStatusCode.NotFound);
         using var connection = new Connection(new ProductHeaderValue("octo-tests"), httpClient, new Credentials("test-api-key"));
         using var console = new ConsoleCapture();
-        using var app = new CliApplication(connection);
+        using var app = new CliApplication(connection, console);
 
         int code = await app.RunAsync(["meter-point", "view", "--mpan", "0012345678901"]);
 

@@ -65,7 +65,7 @@ public sealed class ConsumptionGroupingTests
         using var connection = new Connection(new ProductHeaderValue("octo-tests"), httpClient, new Credentials("test-api-key"));
         using var console = new ConsoleCapture();
 
-        using var app = new CliApplication(connection);
+        using var app = new CliApplication(connection, console);
         var code = await app.RunAsync(
             ["usage", fuel, "1234567890", "--serial", "METER123", "--group-by", "half-hourly"]);
 

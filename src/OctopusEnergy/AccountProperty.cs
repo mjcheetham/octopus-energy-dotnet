@@ -36,4 +36,8 @@ public sealed class AccountProperty
 
     [JsonPropertyName("gas_meter_points")]
     public required IReadOnlyList<GasMeterPoint> GasMeterPoints { get; init; }
+
+    public string GetAddress() =>
+        string.Join(", ", new[] { AddressLine1, AddressLine2, AddressLine3, Town, County, Postcode }
+            .Where(part => !string.IsNullOrWhiteSpace(part)));
 }

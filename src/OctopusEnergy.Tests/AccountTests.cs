@@ -59,6 +59,31 @@ public sealed class AccountTests
         """;
 
     [Theory]
+    [InlineData("1 Test Street", "Flat 2", "Building 3", "Test Town", "Test County", "AB1 2CD",
+        "1 Test Street, Flat 2, Building 3, Test Town, Test County, AB1 2CD")]
+    [InlineData(null, "", " \t", "Test Town", null, "AB1 2CD", "Test Town, AB1 2CD")]
+    [InlineData(null, "", " \t", null, "", null, "")]
+    public void FormatsAddressFromNonBlankPartsInOrder(
+        string? addressLine1, string? addressLine2, string? addressLine3,
+        string? town, string? county, string? postcode, string expectedAddress)
+    {
+        var property = new AccountProperty
+        {
+            Id = 101,
+            AddressLine1 = addressLine1,
+            AddressLine2 = addressLine2,
+            AddressLine3 = addressLine3,
+            Town = town,
+            County = county,
+            Postcode = postcode,
+            ElectricityMeterPoints = [],
+            GasMeterPoints = []
+        };
+
+        Assert.Equal(expectedAddress, property.GetAddress());
+    }
+
+    [Theory]
     [InlineData("A-12345678", "accounts/A-12345678/")]
     [InlineData("a-abcdef12", "accounts/A-ABCDEF12/")]
     [InlineData("a-AbCdEf12", "accounts/A-ABCDEF12/")]
@@ -163,7 +188,7 @@ public sealed class AccountTests
     [Theory]
     [InlineData("A-12345678")]
     [InlineData("a-12345678")]
-    public async Task CliGroupsAllMeterPointsAndSerialsByProperty(string accountNumber)
+    public async Task CliShowsFlatMeterRowsWithPropertyAddresses(string accountNumber)
     {
         using var httpClient = new HttpClient(new StubHttpMessageHandler((request, ct) =>
         {
@@ -172,23 +197,24 @@ public sealed class AccountTests
         }));
         using var connection = new Connection(new ProductHeaderValue("octo-tests"), httpClient, new Credentials("test-api-key"));
         using var console = new ConsoleCapture();
-        using var app = new CliApplication(connection);
+        using var app = new CliApplication(connection, console);
 
         int code = await app.RunAsync(["account", "view", accountNumber, "--output", "table"]);
 
         Assert.Equal(0, code);
         Assert.Empty(console.Error.ToString());
-        string output = console.Output.ToString();
-        Assert.Contains("ACCOUNT\tA-12345678", output);
-        Assert.Contains("PROPERTY\t101\t1 Test Street, Test Town, AB1 2CD", output);
-        Assert.Contains("electricity\timport\t0012345678901\tOLD123", output);
-        Assert.Contains("electricity\timport\t0012345678901\t000123", output);
-        Assert.Contains("electricity\texport\t0012345678902\t000123", output);
-        Assert.Contains("gas\t-\t0012345678\tGAS123", output);
-        Assert.Contains("gas\t-\t0012345679\t(no meters)", output);
-        Assert.Contains("PROPERTY\t102\t2 Former Road", output);
-        Assert.Contains("MOVED OUT\t2019-05-01", output);
-        Assert.Contains("gas\t-\t0012345680\tFORMERGAS", output);
+        const string address = "1 Test Street, Test Town, AB1 2CD";
+        string[][] expected =
+        [
+            ["ACCOUNT", "ADDRESS", "FUEL", "DIRECTION", "METER POINT (MPAN/MPRN)", "SERIAL"],
+            ["A-12345678", address, "electricity", "import", "0012345678901", "OLD123"],
+            ["A-12345678", address, "electricity", "import", "0012345678901", "000123"],
+            ["A-12345678", address, "electricity", "export", "0012345678902", "000123"],
+            ["A-12345678", address, "gas", "-", "0012345678", "GAS123"],
+            ["A-12345678", address, "gas", "-", "0012345679", ""],
+            ["A-12345678", "2 Former Road", "gas", "-", "0012345680", "FORMERGAS"]
+        ];
+        Assert.Equal(expected, console.GetTableRows());
     }
 
     [Fact]
@@ -197,7 +223,7 @@ public sealed class AccountTests
         using var httpClient = CreateHttpClient();
         using var connection = new Connection(new ProductHeaderValue("octo-tests"), httpClient, new Credentials("test-api-key"));
         using var console = new ConsoleCapture();
-        using var app = new CliApplication(connection);
+        using var app = new CliApplication(connection, console);
 
         int code = await app.RunAsync(["account", "view", "A-12345678"]);
         using var json = JsonDocument.Parse(console.Output.ToString());
@@ -220,20 +246,64 @@ public sealed class AccountTests
         using var httpClient = CreateHttpClient();
         using var connection = new Connection(new ProductHeaderValue("octo-tests"), httpClient, new Credentials("test-api-key"));
         using var console = new ConsoleCapture();
-        using var app = new CliApplication(connection);
+        using var app = new CliApplication(connection, console);
 
         int code = await app.RunAsync(["account", "view", "A-12345678", "-o", "tsv"]);
 
         Assert.Equal(0, code);
         Assert.Empty(console.Error.ToString());
         Assert.Equal(string.Join(Environment.NewLine,
-            "A-12345678\t101\telectricity\timport\t0012345678901\tOLD123",
-            "A-12345678\t101\telectricity\timport\t0012345678901\t000123",
-            "A-12345678\t101\telectricity\texport\t0012345678902\t000123",
-            "A-12345678\t101\tgas\t\t0012345678\tGAS123",
-            "A-12345678\t101\tgas\t\t0012345679\t",
-            "A-12345678\t102\tgas\t\t0012345680\tFORMERGAS") + Environment.NewLine,
+            "A-12345678\t1 Test Street, Test Town, AB1 2CD\telectricity\timport\t0012345678901\tOLD123",
+            "A-12345678\t1 Test Street, Test Town, AB1 2CD\telectricity\timport\t0012345678901\t000123",
+            "A-12345678\t1 Test Street, Test Town, AB1 2CD\telectricity\texport\t0012345678902\t000123",
+            "A-12345678\t1 Test Street, Test Town, AB1 2CD\tgas\t\t0012345678\tGAS123",
+            "A-12345678\t1 Test Street, Test Town, AB1 2CD\tgas\t\t0012345679\t",
+            "A-12345678\t2 Former Road\tgas\t\t0012345680\tFORMERGAS") + Environment.NewLine,
             console.Output.ToString());
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("table")]
+    [InlineData("tsv")]
+    public async Task CliSelectedAccountFieldsIncludePropertyIdsInTheRequestedOrder(string? format)
+    {
+        using var httpClient = CreateHttpClient();
+        using var connection = new Connection(new ProductHeaderValue("octo-tests"), httpClient, new Credentials("test-api-key"));
+        using var console = new ConsoleCapture();
+        using var app = new CliApplication(connection, console);
+        string[] outputArgs = format is null ? [] : ["-o", format];
+
+        int code = await app.RunAsync(
+            ["account", "view", "A-12345678", "--fields", "serial_number,property_id,meter_point", .. outputArgs]);
+
+        Assert.Equal(0, code);
+        Assert.Empty(console.Error.ToString());
+
+        if (format == "tsv")
+        {
+            Assert.Equal(string.Join(Environment.NewLine,
+                "OLD123\t101\t0012345678901",
+                "000123\t101\t0012345678901",
+                "000123\t101\t0012345678902",
+                "GAS123\t101\t0012345678",
+                "\t101\t0012345679",
+                "FORMERGAS\t102\t0012345680") + Environment.NewLine, console.Output.ToString());
+        }
+        else
+        {
+            string[][] expected =
+            [
+                ["SERIAL", "PROPERTY", "METER POINT (MPAN/MPRN)"],
+                ["OLD123", "101", "0012345678901"],
+                ["000123", "101", "0012345678901"],
+                ["000123", "101", "0012345678902"],
+                ["GAS123", "101", "0012345678"],
+                ["", "101", "0012345679"],
+                ["FORMERGAS", "102", "0012345680"]
+            ];
+            Assert.Equal(expected, console.GetTableRows());
+        }
     }
 
     [Fact]
@@ -253,25 +323,25 @@ public sealed class AccountTests
         using var httpClient = CreateHttpClient(response);
         using var connection = new Connection(new ProductHeaderValue("octo-tests"), httpClient, new Credentials("test-api-key"));
         using var console = new ConsoleCapture();
-        using var app = new CliApplication(connection);
+        using var app = new CliApplication(connection, console);
 
         int code = await app.RunAsync(["account", "view", "A-12345678", "--output", "tsv"]);
 
         Assert.Equal(0, code);
         Assert.Empty(console.Error.ToString());
-        Assert.Equal("A-12345678\t101\telectricity\timport\t0012345678901\tMETER ONE TWO" +
+        Assert.Equal("A-12345678\t\telectricity\timport\t0012345678901\tMETER ONE TWO" +
             Environment.NewLine, console.Output.ToString());
     }
 
     [Theory]
     [InlineData("""{"number":"A-12345678","properties":[]}""")]
     [InlineData("""{"number":"A-12345678","properties":[{"id":101,"electricity_meter_points":[],"gas_meter_points":[]}]}""")]
-    public async Task CliTsvWithoutMetersHasNoHeadersOrMessages(string response)
+    public async Task CliTsvWithoutMeterPointsHasNoHeadersOrMessages(string response)
     {
         using var httpClient = CreateHttpClient(response);
         using var connection = new Connection(new ProductHeaderValue("octo-tests"), httpClient, new Credentials("test-api-key"));
         using var console = new ConsoleCapture();
-        using var app = new CliApplication(connection);
+        using var app = new CliApplication(connection, console);
 
         int code = await app.RunAsync(["account", "view", "A-12345678", "--output", "tsv"]);
 
@@ -281,21 +351,22 @@ public sealed class AccountTests
     }
 
     [Theory]
-    [InlineData("""{"number":"A-12345678","properties":[]}""", "No properties found.")]
-    [InlineData("""{"number":"A-12345678","properties":[{"id":101,"electricity_meter_points":[],"gas_meter_points":[]}]}""",
-        "No meter points found.")]
-    public async Task CliHandlesAccountsWithoutPropertiesOrMeterPoints(string response, string expectedMessage)
+    [InlineData("""{"number":"A-12345678","properties":[]}""")]
+    [InlineData("""{"number":"A-12345678","properties":[{"id":101,"electricity_meter_points":[],"gas_meter_points":[]}]}""")]
+    public async Task CliTableWithoutMeterPointsHasOnlyHeaders(string response)
     {
         using var httpClient = CreateHttpClient(response);
         using var connection = new Connection(new ProductHeaderValue("octo-tests"), httpClient, new Credentials("test-api-key"));
         using var console = new ConsoleCapture();
-        using var app = new CliApplication(connection);
+        using var app = new CliApplication(connection, console);
 
         int code = await app.RunAsync(["account", "view", "A-12345678", "--output", "table"]);
 
         Assert.Equal(0, code);
         Assert.Empty(console.Error.ToString());
-        Assert.Contains(expectedMessage, console.Output.ToString());
+        Assert.Equal(
+            ["ACCOUNT", "ADDRESS", "FUEL", "DIRECTION", "METER POINT (MPAN/MPRN)", "SERIAL"],
+            Assert.Single(console.GetTableRows()));
     }
 
     [Fact]
@@ -303,7 +374,7 @@ public sealed class AccountTests
     {
         var connection = new Mock<IConnection>(MockBehavior.Strict);
         using var console = new ConsoleCapture();
-        using var app = new CliApplication(connection.Object);
+        using var app = new CliApplication(connection.Object, console);
 
         int code = await app.RunAsync(["account", "view"]);
 
@@ -319,7 +390,7 @@ public sealed class AccountTests
         using var httpClient = CreateHttpClient(response, HttpStatusCode.NotFound);
         using var connection = new Connection(new ProductHeaderValue("octo-tests"), httpClient, new Credentials("test-api-key"));
         using var console = new ConsoleCapture();
-        using var app = new CliApplication(connection);
+        using var app = new CliApplication(connection, console);
 
         int code = await app.RunAsync(["account", "view", "A-12345678"]);
 

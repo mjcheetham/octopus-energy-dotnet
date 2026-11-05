@@ -1,53 +1,47 @@
 using System.CommandLine;
 using System.Globalization;
-using System.Text.Json;
+using Mjcheetham.OctopusEnergy.Cli.Options;
 
 namespace Mjcheetham.OctopusEnergy.Cli.Commands;
 
-internal sealed class MeterPointViewCommand : Command
+internal sealed class MeterPointViewCommand : OctopusCommand<ElectricityMeterPointDetails>
 {
-    private readonly Func<IConnection> _getConnection;
     private readonly Option<string> _mpan = new("--mpan")
     {
         Description = "Electricity meter point's MPAN.",
         Required = true
     };
-    private readonly OutputOption _output = new();
 
-    public MeterPointViewCommand(Func<IConnection> getConnection)
-        : base("view", "Look up an electricity MPAN's GSP group and profile class.")
+    public MeterPointViewCommand(Func<IConnection> getConnection, IStdio stdio)
+        : base(getConnection, stdio, "view", "Look up an electricity MPAN's GSP group and profile class.")
     {
-        _getConnection = getConnection;
-
         Add(_mpan);
-        Add(_output);
-        SetAction(ExecuteAsync);
+        AddOutputField("mpan", "MPAN", meterPoint => meterPoint.Mpan);
+        AddOutputField("gsp", "GSP GROUP", meterPoint => meterPoint.Gsp);
+        AddOutputField("profile_class", "PROFILE CLASS",
+            meterPoint => meterPoint.ProfileClass.ToString(CultureInfo.InvariantCulture));
     }
 
-    private async Task<int> ExecuteAsync(ParseResult pr, CancellationToken ct)
+    protected override async Task<int> ExecuteAsync(ParseResult pr, OutputFormat outputFormat, CancellationToken ct)
     {
-        var client = new OctopusClient(_getConnection());
+        IOctopusClient client = CreateClient();
         ElectricityMeterPointDetails meterPoint = await client.Electricity.MeterPoints.Get(pr.GetValue(_mpan)!, ct);
-        var output = pr.InvocationConfiguration.Output;
-        OutputFormat outputFormat = pr.GetValue(_output);
 
-        if (outputFormat == OutputFormat.Json)
+        switch (outputFormat)
         {
-            await output.WriteLineAsync(JsonSerializer.Serialize(
-                meterPoint, CliJsonSerializerContext.Default.ElectricityMeterPointDetails));
-            return 0;
+            case OutputFormat.Json:
+                await WriteJsonAsync(meterPoint, CliJsonSerializerContext.Default.ElectricityMeterPointDetails);
+                return 0;
+
+            case OutputFormat.Table:
+                await WriteTableAsync(pr, [meterPoint]);
+                return 0;
+
+            case OutputFormat.Tsv:
+                await WriteTsvAsync(pr, [meterPoint]);
+                return 0;
         }
 
-        if (outputFormat == OutputFormat.Tsv)
-        {
-            await TsvWriter.WriteRowAsync(output, meterPoint.Mpan, meterPoint.Gsp,
-                meterPoint.ProfileClass.ToString(CultureInfo.InvariantCulture));
-            return 0;
-        }
-
-        await output.WriteLineAsync($"MPAN\t{meterPoint.Mpan}");
-        await output.WriteLineAsync($"GSP GROUP\t{meterPoint.Gsp}");
-        await output.WriteLineAsync($"PROFILE CLASS\t{meterPoint.ProfileClass.ToString(CultureInfo.InvariantCulture)}");
         return 0;
     }
 }

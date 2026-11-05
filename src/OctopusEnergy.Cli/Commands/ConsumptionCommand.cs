@@ -1,13 +1,12 @@
 using System.CommandLine;
 using System.Globalization;
-using System.Text.Json;
+using Mjcheetham.OctopusEnergy.Cli.Options;
 
 namespace Mjcheetham.OctopusEnergy.Cli.Commands;
 
-internal sealed class ConsumptionCommand : Command
+internal sealed class ConsumptionCommand : OctopusCommand<ConsumptionReading>
 {
     private readonly FuelType _fuel;
-    private readonly Func<IConnection> _getConnection;
     private readonly Argument<string> _meterPoint;
     private readonly Option<string> _grouping;
     private readonly Option<string> _serial = new("--serial", "-s")
@@ -35,13 +34,11 @@ internal sealed class ConsumptionCommand : Command
     {
         Description = "Return oldest readings first."
     };
-    private readonly OutputOption _output = new();
 
-    public ConsumptionCommand(FuelType fuel, Func<IConnection> getConnection)
-        : base(GetCommandName(fuel), $"Read {GetCommandName(fuel)} consumption.")
+    public ConsumptionCommand(FuelType fuel, Func<IConnection> getConnection, IStdio stdio)
+        : base(getConnection, stdio, GetCommandName(fuel), $"Read {GetCommandName(fuel)} consumption.")
     {
         _fuel = fuel;
-        _getConnection = getConnection;
 
         var meterPointName = fuel == FuelType.Electricity ? "mpan" : "mprn";
         _meterPoint = new(meterPointName)
@@ -56,6 +53,15 @@ internal sealed class ConsumptionCommand : Command
                 : "Aggregate by hour, day, week, month, or quarter."
         };
 
+        string unit = fuel == FuelType.Electricity ? "kWh" : "API units";
+
+        AddOutputField("interval_start", "START",
+            reading => reading.IntervalStart.ToString("O", CultureInfo.InvariantCulture));
+        AddOutputField("interval_end", "END",
+            reading => reading.IntervalEnd.ToString("O", CultureInfo.InvariantCulture));
+        AddOutputField("consumption", $"CONSUMPTION ({unit})",
+            reading => reading.Consumption.ToString(CultureInfo.InvariantCulture));
+
         Add(_meterPoint);
         Add(_serial);
         Add(_from);
@@ -64,13 +70,10 @@ internal sealed class ConsumptionCommand : Command
         Add(_limit);
         Add(_all);
         Add(_oldestFirst);
-        Add(_output);
-        SetAction(ExecuteAsync);
     }
 
-    private async Task<int> ExecuteAsync(ParseResult pr, CancellationToken ct)
+    protected override async Task<int> ExecuteAsync(ParseResult pr, OutputFormat outputFormat, CancellationToken ct)
     {
-        var output = pr.InvocationConfiguration.Output;
         int? requestedLimit = pr.GetValue(_limit);
         bool fetchAll = pr.GetValue(_all);
 
@@ -95,7 +98,7 @@ internal sealed class ConsumptionCommand : Command
             throw new ArgumentException("--to requires --from and cannot precede it.");
         }
 
-        var client = new OctopusClient(_getConnection());
+        IOctopusClient client = CreateClient();
         var consumption = _fuel == FuelType.Electricity
             ? client.Electricity.Consumption
             : client.Gas.Consumption;
@@ -129,27 +132,19 @@ internal sealed class ConsumptionCommand : Command
             readings = results;
         }
 
-        OutputFormat outputFormat = pr.GetValue(_output);
-
-        if (outputFormat == OutputFormat.Json)
+        switch (outputFormat)
         {
-            await output.WriteLineAsync(JsonSerializer.Serialize(
-                readings, CliJsonSerializerContext.Default.ConsumptionReadings));
-            return 0;
-        }
+            case OutputFormat.Json:
+                await WriteJsonAsync(readings, CliJsonSerializerContext.Default.ConsumptionReadings);
+                return 0;
 
-        if (outputFormat == OutputFormat.Table)
-        {
-            string unit = _fuel == FuelType.Electricity ? "kWh" : "API units";
-            await output.WriteLineAsync($"START\tEND\tCONSUMPTION ({unit})");
-        }
+            case OutputFormat.Table:
+                await WriteTableAsync(pr, readings);
+                return 0;
 
-        foreach (ConsumptionReading reading in readings)
-        {
-            await output.WriteLineAsync(
-                $"{reading.IntervalStart.ToString("O", CultureInfo.InvariantCulture)}\t" +
-                $"{reading.IntervalEnd.ToString("O", CultureInfo.InvariantCulture)}\t" +
-                reading.Consumption.ToString(CultureInfo.InvariantCulture));
+            case OutputFormat.Tsv:
+                await WriteTsvAsync(pr, readings);
+                return 0;
         }
 
         return 0;
