@@ -4,8 +4,9 @@ A .NET 10 class library for the Octopus Energy REST API, initially focused on
 electricity and gas consumption. The library has no NuGet dependencies.
 
 The API follows Octokit's composition style: `OctopusClient` takes an
-`IConnection`, then exposes `Electricity.Consumption` and `Gas.Consumption`
-subclients. Client interfaces support mocking without making HTTP requests.
+`IConnection`, then exposes `Accounts`, `Electricity.Consumption`, and
+`Gas.Consumption` subclients. Client interfaces support mocking without making
+HTTP requests.
 
 ## Disclaimer
 
@@ -72,6 +73,41 @@ readings by omitting `group_by`. The creating consumption client validates this
 choice: electricity accepts it; gas rejects it before sending a request.
 Null continues to mean "use the API default" for either client.
 
+### Account and meter inspection
+
+Look up a known account number to find its properties, electricity MPANs, gas
+MPRNs, and meter serial numbers:
+
+```csharp
+var account = await client.Accounts.Get("A-12345678");
+
+foreach (var property in account.Properties)
+{
+    foreach (var meterPoint in property.ElectricityMeterPoints)
+    {
+        foreach (var meter in meterPoint.Meters)
+        {
+            Console.WriteLine($"{meterPoint.Mpan}: {meter.SerialNumber}");
+        }
+    }
+}
+```
+
+`GasMeterPoints` provides the equivalent gas information via `Mprn` and `Meters`.
+Electricity meter points expose `IsExport` so import and export MPANs can be
+distinguished. Addresses and move-in/move-out timestamps identify the property.
+All properties and meters returned by the API are retained, including former
+properties and replaced meters; a serial number's presence does not imply it is
+the current meter.
+
+This uses `GET /v1/accounts/{account-number}/` with the same API key as consumption
+queries. The REST API does not list account numbers: find yours on a bill or in
+your account dashboard. Automatic account discovery through GraphQL is not
+implemented.
+
+Account numbers are normalized to uppercase using invariant casing, so
+`a-12345678` and `A-12345678` work identically in the library and CLI.
+
 ## Connections and errors
 
 The default base address is `https://api.octopus.energy/v1/`. Supply another
@@ -127,6 +163,8 @@ on x64 and ARM64; an `any` framework-dependent fallback requires the .NET 10
 runtime on other supported architectures.
 
 ```sh
+octo account view A-12345678
+octo account view A-12345678 --json
 octo usage electricity YOUR_MPAN --serial YOUR_METER_SERIAL
 octo usage electricity YOUR_MPAN --serial YOUR_METER_SERIAL --group-by half-hourly
 octo usage gas YOUR_MPRN --serial YOUR_METER_SERIAL --limit 48 --json
@@ -142,6 +180,10 @@ cap; `--all` fetches every matching page. Use `--oldest-first` to reverse the
 ordering. Output is a tab-separated table unless `--json` is specified.
 Dates and datetimes without an offset are interpreted as UTC; supplied offsets
 are preserved. Calendar aggregation still uses the API's local timezone.
+
+`account view` groups meter points and serials by property, shows electricity
+import/export direction, and includes move-out dates for former properties.
+Use `--json` for the modeled account details without table formatting.
 
 Like `gh api`, `api` prints the raw response and supports `-X/--method`,
 repeatable `-H/--header`, and `--input` (a file or `-` for stdin).

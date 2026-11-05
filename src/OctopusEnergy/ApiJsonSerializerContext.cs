@@ -10,6 +10,7 @@ namespace Mjcheetham.OctopusEnergy;
     RespectNullableAnnotations = true,
     Converters = [typeof(ApiDateTimeOffsetConverter)])]
 [JsonSerializable(typeof(ApiPage<ConsumptionReading>))]
+[JsonSerializable(typeof(Account))]
 internal partial class ApiJsonSerializerContext : JsonSerializerContext
 {
 }
