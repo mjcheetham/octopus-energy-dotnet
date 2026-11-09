@@ -8,6 +8,7 @@ public sealed class OctopusClient : IOctopusClient
 
         Connection = connection;
         Accounts = new AccountsClient(connection);
+        Products = new ProductsClient(connection);
         Electricity = new ElectricityClient(connection);
         Gas = new GasClient(connection);
     }
@@ -15,6 +16,8 @@ public sealed class OctopusClient : IOctopusClient
     public IConnection Connection { get; }
 
     public IAccountsClient Accounts { get; }
+
+    public IProductsClient Products { get; }
 
     public IElectricityClient Electricity { get; }
 

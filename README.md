@@ -130,6 +130,23 @@ The result includes the GSP group identifier (`Gsp`, such as `_A`) and profile
 class. For meter serials and account details, use `Accounts.Get`. Standalone
 gas meter-point lookup is not available.
 
+### Product discovery
+
+List available products or look up a product code returned by the catalogue:
+
+```csharp
+var products = await client.Products.GetAll(new ProductRequest { IsVariable = false });
+var productPage = await client.Products.GetPage();
+var product = await client.Products.Get("YOUR_PRODUCT_CODE");
+Console.WriteLine($"{product.Code}: {product.DisplayName}");
+```
+
+`GetAll` follows pagination; `GetPage` returns a single page. Without filters,
+the API lists products currently available for new agreements. Set
+`ProductRequest.AvailableAt` to browse products available at another time.
+Lookup returns product metadata; regional tariffs, prices, and sample quotes
+are not yet exposed.
+
 ### Connections and errors
 
 The default base address is `https://api.octopus.energy/v1/`. A product name is

@@ -12,6 +12,8 @@ namespace Mjcheetham.OctopusEnergy;
 [JsonSerializable(typeof(ApiPage<ConsumptionReading>))]
 [JsonSerializable(typeof(Account))]
 [JsonSerializable(typeof(ElectricityMeterPointDetails))]
+[JsonSerializable(typeof(Product))]
+[JsonSerializable(typeof(ApiPage<Product>))]
 internal partial class ApiJsonSerializerContext : JsonSerializerContext
 {
 }
