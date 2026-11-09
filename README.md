@@ -216,6 +216,8 @@ for more about the API's consumption data.
 Set `OCTOPUS_API_KEY` to your API key, then run `octo`. The CLI does not store
 credentials or accept API keys as command-line arguments.
 
+`electricity` can be shortened to `elec` in both usage and tariff commands.
+
 ```sh
 export OCTOPUS_API_KEY="YOUR_API_KEY"
 

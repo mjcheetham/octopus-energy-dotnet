@@ -39,6 +39,10 @@ internal sealed class ConsumptionCommand : OctopusCommand<ConsumptionReading>
         : base(getConnection, stdio, GetCommandName(fuel), $"Read {GetCommandName(fuel)} consumption.")
     {
         _fuel = fuel;
+        if (fuel == FuelType.Electricity)
+        {
+            Aliases.Add("elec");
+        }
 
         var meterPointName = fuel == FuelType.Electricity ? "mpan" : "mprn";
         _meterPoint = new(meterPointName)

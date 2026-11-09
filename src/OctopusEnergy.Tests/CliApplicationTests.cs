@@ -99,8 +99,10 @@ public sealed class CliApplicationTests
         Assert.Empty(console.Error.ToString());
     }
 
-    [Fact]
-    public async Task UsageDefaultsTo100WithoutFetchingAnotherPage()
+    [Theory]
+    [InlineData("electricity")]
+    [InlineData("elec")]
+    public async Task UsageDefaultsTo100WithoutFetchingAnotherPage(string fuel)
     {
         var connection = CreateConnection();
         connection.Setup(value => value.Get<ApiPage<ConsumptionReading>>(It.IsAny<Uri>(), It.IsAny<CancellationToken>()))
@@ -116,14 +118,15 @@ public sealed class CliApplicationTests
 
         using var app = new CliApplication(connection.Object, console);
         var code = await app.RunAsync(
-            ["usage", "electricity", "1234567890123", "--serial", "METER123"]);
+            ["usage", fuel, "1234567890123", "--serial", "METER123"]);
         using var json = JsonDocument.Parse(output.ToString());
 
         Assert.Equal(0, code);
         Assert.Empty(error.ToString());
         Assert.Equal(100, json.RootElement.GetArrayLength());
         connection.Verify(value => value.Get<ApiPage<ConsumptionReading>>(
-            It.Is<Uri>(uri => uri.OriginalString.Contains("page_size=100")),
+            It.Is<Uri>(uri => uri.OriginalString.Contains("electricity-meter-points/1234567890123/")
+                && uri.OriginalString.Contains("page_size=100")),
             It.IsAny<CancellationToken>()), Times.Once);
         connection.VerifyNoOtherCalls();
     }

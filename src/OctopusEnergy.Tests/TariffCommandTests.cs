@@ -43,8 +43,10 @@ public sealed class TariffCommandTests
         Assert.Equal($"10.5\t{unit}{Environment.NewLine}", stdio.Output.ToString());
     }
 
-    [Fact]
-    public async Task DefaultsTo100StandardRatesWithoutFetchingAnotherPage()
+    [Theory]
+    [InlineData("electricity")]
+    [InlineData("elec")]
+    public async Task DefaultsTo100StandardRatesWithoutFetchingAnotherPage(string fuel)
     {
         var connection = CreateConnection();
         connection.Setup(value => value.Get<ApiPage<TariffRate>>(It.IsAny<Uri>(), It.IsAny<CancellationToken>()))
@@ -57,14 +59,15 @@ public sealed class TariffCommandTests
         using var stdio = new ConsoleCapture();
         using var app = new CliApplication(connection.Object, stdio);
 
-        int code = await app.RunAsync(["tariff", "electricity", ProductCode, TariffCode]);
+        int code = await app.RunAsync(["tariff", fuel, ProductCode, TariffCode]);
         using var json = JsonDocument.Parse(stdio.Output.ToString());
 
         Assert.Equal(0, code);
         Assert.Empty(stdio.Error.ToString());
         Assert.Equal(100, json.RootElement.GetArrayLength());
         connection.Verify(value => value.Get<ApiPage<TariffRate>>(
-            It.Is<Uri>(uri => uri.OriginalString.Contains("/standard-unit-rates/")),
+            It.Is<Uri>(uri => uri.OriginalString.Contains("/electricity-tariffs/")
+                && uri.OriginalString.Contains("/standard-unit-rates/")),
             It.IsAny<CancellationToken>()), Times.Once);
         connection.VerifyNoOtherCalls();
     }

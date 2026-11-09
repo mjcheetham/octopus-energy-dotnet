@@ -37,6 +37,10 @@ internal sealed class TariffPricingCommand : OctopusCommand<TariffPricingCommand
         : base(getConnection, stdio, GetCommandName(fuel), $"Read {GetCommandName(fuel)} tariff prices.")
     {
         _fuel = fuel;
+        if (fuel == FuelType.Electricity)
+        {
+            Aliases.Add("elec");
+        }
 
         string[] validTypes = fuel == FuelType.Electricity
             ? ["standard", "day", "night", "ev-device-peak", "ev-device-off-peak", "standing"]
