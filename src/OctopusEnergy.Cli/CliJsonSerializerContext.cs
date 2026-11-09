@@ -6,6 +6,7 @@ namespace Mjcheetham.OctopusEnergy.Cli;
 [JsonSerializable(typeof(IReadOnlyList<ConsumptionReading>), TypeInfoPropertyName = "ConsumptionReadings")]
 [JsonSerializable(typeof(IReadOnlyList<Product>), TypeInfoPropertyName = "Products")]
 [JsonSerializable(typeof(Product))]
+[JsonSerializable(typeof(IReadOnlyList<ProductTariff>), TypeInfoPropertyName = "ProductTariffs")]
 [JsonSerializable(typeof(Account))]
 [JsonSerializable(typeof(ElectricityMeterPointDetails))]
 internal partial class CliJsonSerializerContext : JsonSerializerContext;

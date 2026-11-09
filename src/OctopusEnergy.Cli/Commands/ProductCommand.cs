@@ -9,5 +9,6 @@ internal sealed class ProductCommand : Command
     {
         Add(new ProductListCommand(getConnection, stdio));
         Add(new ProductViewCommand(getConnection, stdio));
+        Add(new ProductTariffsCommand(getConnection, stdio));
     }
 }

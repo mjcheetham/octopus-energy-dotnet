@@ -222,6 +222,7 @@ export OCTOPUS_API_KEY="YOUR_API_KEY"
 octo account view A-12345678 --output table
 octo product list --variable false --output table
 octo product view YOUR_PRODUCT_CODE
+octo product tariffs YOUR_PRODUCT_CODE --gsp _A --output table
 octo meter-point view --mpan 0012345678901
 octo usage electricity YOUR_MPAN --serial YOUR_METER_SERIAL --limit 48 --output table
 octo usage gas YOUR_MPRN --serial YOUR_METER_SERIAL \
@@ -234,6 +235,10 @@ Use `--limit` to change the cap or `--all` to fetch every matching page.
 Consumption is newest first; use `--oldest-first` to reverse its order.
 Dates without an offset are interpreted as UTC.
 
+`product tariffs` returns all options for one product. Use `--gsp` and
+`--fuel` to narrow the results, then choose the register type and payment
+method matching your meter.
+
 Output defaults to JSON. Use `--output table` for human-readable output or
 `--output tsv` for scripts. `--fields` selects columns for table or TSV output
 and implies table output when no format is specified.
@@ -244,6 +249,7 @@ Use command help to discover available options and fields:
 octo --help
 octo account view --help
 octo product list --help
+octo product tariffs --help
 octo usage electricity --help
 octo api --help
 ```
