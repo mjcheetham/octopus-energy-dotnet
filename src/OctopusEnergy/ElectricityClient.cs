@@ -8,9 +8,12 @@ public sealed class ElectricityClient : IElectricityClient
 
         MeterPoints = new ElectricityMeterPointsClient(connection);
         Consumption = new ConsumptionClient(connection, "electricity-meter-points", supportsHalfHourly: true);
+        Tariffs = new ElectricityTariffsClient(connection);
     }
 
     public IElectricityMeterPointsClient MeterPoints { get; }
 
     public IConsumptionClient Consumption { get; }
+
+    public IElectricityTariffsClient Tariffs { get; }
 }

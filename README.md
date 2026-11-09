@@ -145,7 +145,35 @@ Console.WriteLine($"{product.Code}: {product.DisplayName}");
 the API lists products currently available for new agreements. Set
 `ProductRequest.AvailableAt` to browse products available at another time.
 Lookup returns product metadata; regional tariffs, prices, and sample quotes
-are not yet exposed.
+from the product response are not exposed.
+
+### Tariff pricing
+
+Fetch unit-rate and standing-charge histories for known product and tariff
+codes:
+
+```csharp
+var rateRequest = new TariffRateRequest
+{
+    PeriodFrom = new DateTimeOffset(2026, 10, 1, 0, 0, 0, TimeSpan.Zero),
+    PeriodTo = new DateTimeOffset(2026, 11, 1, 0, 0, 0, TimeSpan.Zero)
+};
+
+var unitRates = await client.Electricity.Tariffs.StandardUnitRates.GetAll(
+    "YOUR_PRODUCT_CODE", "YOUR_TARIFF_CODE", rateRequest);
+var standingCharges = await client.Electricity.Tariffs.StandingCharges.GetAll(
+    "YOUR_PRODUCT_CODE", "YOUR_TARIFF_CODE", rateRequest);
+```
+
+`Gas.Tariffs` provides standard unit rates and standing charges too.
+Electricity also supports day/night and EV-device peak/off-peak unit rates.
+Use `GetPage` instead of `GetAll` to fetch a single page.
+
+Prices are unchanged `decimal` values in pence per kWh for unit rates and pence
+per day for standing charges. Both VAT-exclusive and VAT-inclusive values are
+returned; the library does not calculate VAT or bill totals. Validity dates
+can be null, and payment-method labels are preserved as returned by the API.
+`PeriodTo` requires `PeriodFrom`; `PageSize` can be between 1 and 1,500.
 
 ### Connections and errors
 
