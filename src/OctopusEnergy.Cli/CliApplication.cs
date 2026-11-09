@@ -42,6 +42,7 @@ public sealed class CliApplication : IDisposable
         {
             new AccountCommand(GetConnection, _stdio),
             new ProductCommand(GetConnection, _stdio),
+            new TariffCommand(GetConnection, _stdio),
             new MeterPointCommand(GetConnection, _stdio),
             new UsageCommand(GetConnection, _stdio),
             new ApiCommand(GetConnection, _stdio)
