@@ -79,7 +79,7 @@ internal abstract class OctopusCommand<T> : Command
 
         foreach (T row in rows)
         {
-            table.AddRow(fields.Select(field => field.Format(row) ?? "-").ToArray());
+            table.AddRow(fields.Select(field => new Text(field.Format(row) ?? "-")).ToArray());
         }
 
         _stdio.Out.Write(table);

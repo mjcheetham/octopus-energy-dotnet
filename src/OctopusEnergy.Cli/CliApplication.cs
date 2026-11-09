@@ -41,6 +41,7 @@ public sealed class CliApplication : IDisposable
         var root = new RootCommand("Query the Octopus Energy API.")
         {
             new AccountCommand(GetConnection, _stdio),
+            new ProductCommand(GetConnection, _stdio),
             new MeterPointCommand(GetConnection, _stdio),
             new UsageCommand(GetConnection, _stdio),
             new ApiCommand(GetConnection, _stdio)
