@@ -114,6 +114,9 @@ All properties and meters returned by the API are retained, including former
 properties and replaced meters; a serial number's presence does not imply it is
 the current meter.
 
+Both meter-point types expose `Agreements`, containing tariff codes and their
+validity windows.
+
 Find your account number on a bill or in your account dashboard. Account
 numbers are case-insensitive.
 

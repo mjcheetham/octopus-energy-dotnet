@@ -31,6 +31,23 @@ public sealed class AccountTests
                   "meters": [
                     {"serial_number": "OLD123", "registers": [{"identifier": "1"}]},
                     {"serial_number": "000123"}
+                  ],
+                  "agreements": [
+                    {
+                      "tariff_code": "E-1R-TEST-OLD-A",
+                      "valid_from": "2020-11-30T00:00:00Z",
+                      "valid_to": "2026-10-25T01:30:00+0100"
+                    },
+                    {
+                      "tariff_code": "E-1R-TEST-CURRENT-A",
+                      "valid_from": "2026-10-25T01:30:00+0100",
+                      "valid_to": "2027-04-01T00:00:00+01:00"
+                    },
+                    {
+                      "tariff_code": "E-1R-TEST-FUTURE-A",
+                      "valid_from": "2027-04-01T00:00:00+01:00",
+                      "valid_to": null
+                    }
                   ]
                 },
                 {
@@ -40,7 +57,13 @@ public sealed class AccountTests
                 }
               ],
               "gas_meter_points": [
-                {"mprn": "0012345678", "meters": [{"serial_number": "GAS123"}]},
+                {
+                  "mprn": "0012345678",
+                  "meters": [{"serial_number": "GAS123"}],
+                  "agreements": [
+                    {"tariff_code":"G-1R-TEST-A","valid_from":"2024-01-01T00:00:00Z","valid_to":null}
+                  ]
+                },
                 {"mprn": "0012345679", "meters": []}
               ]
             },
@@ -51,7 +74,17 @@ public sealed class AccountTests
               "address_line_1": "2 Former Road",
               "electricity_meter_points": [],
               "gas_meter_points": [
-                {"mprn": "0012345680", "meters": [{"serial_number": "FORMERGAS"}]}
+                {
+                  "mprn": "0012345680",
+                  "meters": [{"serial_number": "FORMERGAS"}],
+                  "agreements": [
+                    {
+                      "tariff_code": "G-1R-TEST-FORMER-A",
+                      "valid_from": "2018-05-01T00:00:00+0100",
+                      "valid_to": "2019-05-01T00:00:00+01:00"
+                    }
+                  ]
+                }
               ]
             }
           ]
@@ -169,6 +202,21 @@ public sealed class AccountTests
         Assert.Equal(TimeSpan.FromHours(1), account.Properties[1].MovedInAt!.Value.Offset);
         Assert.NotNull(account.Properties[1].MovedOutAt);
         Assert.Equal("FORMERGAS", Assert.Single(account.Properties[1].GasMeterPoints[0].Meters).SerialNumber);
+
+        var agreements = property.ElectricityMeterPoints[0].Agreements;
+        Assert.Equal(
+            ["E-1R-TEST-OLD-A", "E-1R-TEST-CURRENT-A", "E-1R-TEST-FUTURE-A"],
+            agreements.Select(agreement => agreement.TariffCode));
+        Assert.Equal(TimeSpan.FromHours(1), agreements[0].ValidTo!.Value.Offset);
+        Assert.Equal(TimeSpan.FromHours(1), agreements[1].ValidFrom.Offset);
+        Assert.Equal(new DateTimeOffset(2027, 4, 1, 0, 0, 0, TimeSpan.FromHours(1)), agreements[1].ValidTo);
+        Assert.Null(agreements[2].ValidTo);
+        Assert.Equal("G-1R-TEST-A", Assert.Single(property.GasMeterPoints[0].Agreements).TariffCode);
+        Assert.Null(Assert.Single(property.GasMeterPoints[0].Agreements).ValidTo);
+        Assert.Equal("G-1R-TEST-FORMER-A",
+            Assert.Single(account.Properties[1].GasMeterPoints[0].Agreements).TariffCode);
+        Assert.Empty(property.ElectricityMeterPoints[1].Agreements);
+        Assert.Empty(property.GasMeterPoints[1].Agreements);
     }
 
     [Theory]
@@ -178,6 +226,26 @@ public sealed class AccountTests
     [InlineData("""{"number":"A-12345678","properties":[{"id":101,"electricity_meter_points":[],"gas_meter_points":null}]}""")]
     public async Task RejectsInvalidAccountResponsePayloads(string response)
     {
+        using var httpClient = CreateHttpClient(response);
+        using var connection = new Connection(new ProductHeaderValue("octo-tests"), httpClient, new Credentials("test-api-key"));
+        var client = new OctopusClient(connection);
+
+        await Assert.ThrowsAsync<JsonException>(() => client.Accounts.Get("A-12345678"));
+    }
+
+    [Theory]
+    [InlineData("""{"valid_from":"2026-10-25T01:30:00Z","valid_to":null}""")]
+    [InlineData("""{"tariff_code":null,"valid_from":"2026-10-25T01:30:00Z","valid_to":null}""")]
+    [InlineData("""{"tariff_code":"E-1R-TEST-A","valid_to":null}""")]
+    public async Task RejectsAgreementsMissingRequiredTariffOrStart(string agreement)
+    {
+        var response = $$"""
+            {"number":"A-12345678","properties":[{
+              "id":101,
+              "electricity_meter_points":[{"mpan":"0012345678901","meters":[],"agreements":[{{agreement}}]}],
+              "gas_meter_points":[]
+            }]}
+            """;
         using var httpClient = CreateHttpClient(response);
         using var connection = new Connection(new ProductHeaderValue("octo-tests"), httpClient, new Credentials("test-api-key"));
         var client = new OctopusClient(connection);
@@ -238,6 +306,22 @@ public sealed class AccountTests
         Assert.True(exportPoint.GetProperty("is_export").GetBoolean());
         Assert.Equal("000123", exportPoint.GetProperty("meters")[0].GetProperty("serial_number").GetString());
         Assert.Equal(TimeSpan.FromHours(1), properties[1].GetProperty("moved_in_at").GetDateTimeOffset().Offset);
+        var agreements = properties[0].GetProperty("electricity_meter_points")[0].GetProperty("agreements");
+        Assert.Equal(3, agreements.GetArrayLength());
+        Assert.Equal("E-1R-TEST-OLD-A", agreements[0].GetProperty("tariff_code").GetString());
+        Assert.Equal("E-1R-TEST-CURRENT-A", agreements[1].GetProperty("tariff_code").GetString());
+        Assert.Equal(TimeSpan.FromHours(1), agreements[1].GetProperty("valid_from").GetDateTimeOffset().Offset);
+        Assert.Equal(new DateTimeOffset(2027, 4, 1, 0, 0, 0, TimeSpan.FromHours(1)),
+            agreements[1].GetProperty("valid_to").GetDateTimeOffset());
+        Assert.Equal("E-1R-TEST-FUTURE-A", agreements[2].GetProperty("tariff_code").GetString());
+        Assert.Equal(JsonValueKind.Null, agreements[2].GetProperty("valid_to").ValueKind);
+        var gasAgreement = properties[0].GetProperty("gas_meter_points")[0].GetProperty("agreements")[0];
+        Assert.Equal("G-1R-TEST-A", gasAgreement.GetProperty("tariff_code").GetString());
+        Assert.Equal(JsonValueKind.Null, gasAgreement.GetProperty("valid_to").ValueKind);
+        Assert.Equal("G-1R-TEST-FORMER-A",
+            properties[1].GetProperty("gas_meter_points")[0].GetProperty("agreements")[0]
+                .GetProperty("tariff_code").GetString());
+        Assert.Empty(exportPoint.GetProperty("agreements").EnumerateArray());
     }
 
     [Fact]
