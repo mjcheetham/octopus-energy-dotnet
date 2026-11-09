@@ -144,8 +144,21 @@ Console.WriteLine($"{product.Code}: {product.DisplayName}");
 `GetAll` follows pagination; `GetPage` returns a single page. Without filters,
 the API lists products currently available for new agreements. Set
 `ProductRequest.AvailableAt` to browse products available at another time.
-Lookup returns product metadata; regional tariffs, prices, and sample quotes
-from the product response are not exposed.
+Lookup returns product metadata. To discover the tariff codes available for a
+product, including region, fuel, register type, and payment method:
+
+```csharp
+var tariffs = await client.Products.GetTariffs("YOUR_PRODUCT_CODE");
+foreach (var tariff in tariffs)
+{
+    Console.WriteLine($"{tariff.Code}: {tariff.Fuel}, {tariff.GspGroup}, {tariff.PaymentMethod}");
+}
+```
+
+`GetTariffs` returns all options from one product lookup. Choose the option
+matching your meter's GSP group and payment method, then use its product and
+tariff codes to fetch pricing. Catalogue listing does not fetch these options
+automatically.
 
 ### Tariff pricing
 

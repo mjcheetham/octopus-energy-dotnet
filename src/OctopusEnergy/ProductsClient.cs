@@ -15,16 +15,61 @@ public sealed class ProductsClient : IProductsClient
 
     public Task<Product> Get(string productCode, CancellationToken ct = default)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(productCode);
+        var endpoint = CreateProductEndpoint(productCode, ct);
+        return _connection.Get<Product>(endpoint, ct);
+    }
+
+    public async Task<IReadOnlyList<ProductTariff>> GetTariffs(string productCode, CancellationToken ct = default)
+    {
+        var endpoint = CreateProductEndpoint(productCode, ct);
+        var response = await _connection.Get<ProductTariffsResponse>(endpoint, ct).ConfigureAwait(false);
         ct.ThrowIfCancellationRequested();
 
-        if (productCode is "." or "..")
+        var tariffs = new List<ProductTariff>();
+
+        void AddTariffs(
+            Dictionary<string, Dictionary<string, ProductTariffsResponse.TariffDefinition?>?>? regions,
+            string fuel,
+            string registerType)
         {
-            throw new ArgumentException("A product code cannot be a relative path segment.", nameof(productCode));
+            if (regions is null)
+            {
+                return;
+            }
+
+            foreach (var (region, paymentMethods) in regions)
+            {
+                if (paymentMethods is null)
+                {
+                    continue;
+                }
+
+                foreach (var (paymentMethod, tariff) in paymentMethods)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    if (tariff is null)
+                    {
+                        continue;
+                    }
+
+                    tariffs.Add(new ProductTariff
+                    {
+                        ProductCode = response.Code,
+                        Code = tariff.Code,
+                        Fuel = fuel,
+                        GspGroup = region,
+                        RegisterType = registerType,
+                        PaymentMethod = paymentMethod
+                    });
+                }
+            }
         }
 
-        return _connection.Get<Product>(
-            new Uri($"products/{Uri.EscapeDataString(productCode)}/", UriKind.Relative), ct);
+        AddTariffs(response.SingleRegisterElectricityTariffs, "electricity", "single");
+        AddTariffs(response.DualRegisterElectricityTariffs, "electricity", "dual");
+        AddTariffs(response.FourRateEvElectricityTariffs, "electricity", "four-rate-ev");
+        AddTariffs(response.SingleRegisterGasTariffs, "gas", "single");
+        return tariffs.AsReadOnly();
     }
 
     public async Task<IReadOnlyList<Product>> GetAll(
@@ -68,6 +113,19 @@ public sealed class ProductsClient : IProductsClient
         ct.ThrowIfCancellationRequested();
 
         return _connection.Get<ApiPage<Product>>(endpoint, ct);
+    }
+
+    private static Uri CreateProductEndpoint(string productCode, CancellationToken ct)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(productCode);
+        ct.ThrowIfCancellationRequested();
+
+        if (productCode is "." or "..")
+        {
+            throw new ArgumentException("A product code cannot be a relative path segment.", nameof(productCode));
+        }
+
+        return new Uri($"products/{Uri.EscapeDataString(productCode)}/", UriKind.Relative);
     }
 
     private static Uri CreateEndpoint(ProductRequest? request, int page)
