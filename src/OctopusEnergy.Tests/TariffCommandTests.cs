@@ -13,6 +13,71 @@ public sealed class TariffCommandTests
     private const string TariffCode = "TEST-TARIFF";
 
     [Theory]
+    [InlineData("elec", "electricity", "E-1R-TEST-PRODUCT-A")]
+    [InlineData("gas", "gas", "G-1R-TEST-PRODUCT-B")]
+    public async Task SingleTariffCodeInfersTheProduct(string command, string fuel, string tariffCode)
+    {
+        Uri? requestedUri = null;
+        var connection = CreateConnection();
+        connection.Setup(value => value.Get<ApiPage<TariffRate>>(It.IsAny<Uri>(), It.IsAny<CancellationToken>()))
+            .Callback((Uri uri, CancellationToken ct) => requestedUri = uri)
+            .ReturnsAsync(new ApiPage<TariffRate> { Count = 1, Results = [CreateRate()] });
+        using var stdio = new ConsoleCapture();
+        using var app = new CliApplication(connection.Object, stdio);
+
+        int code = await app.RunAsync(["tariff", command, tariffCode, "-o", "tsv", "--fields", "value_inc_vat"]);
+
+        Assert.Equal(0, code);
+        Assert.Empty(stdio.Error.ToString());
+        Assert.Equal("10.5" + Environment.NewLine, stdio.Output.ToString());
+        Assert.NotNull(requestedUri);
+        var absolute = new Uri(new Uri("https://api.octopus.energy/v1/"), requestedUri);
+        Assert.Equal($"/v1/products/{ProductCode}/{fuel}-tariffs/{tariffCode}/standard-unit-rates/", absolute.AbsolutePath);
+    }
+
+    [Theory]
+    [InlineData("CUSTOM-TARIFF")]
+    [InlineData("E-1R-OTHER-PRODUCT-A")]
+    public async Task ExplicitProductTakesPrecedenceOverInference(string tariffCode)
+    {
+        Uri? requestedUri = null;
+        var connection = CreateConnection();
+        connection.Setup(value => value.Get<ApiPage<TariffRate>>(It.IsAny<Uri>(), It.IsAny<CancellationToken>()))
+            .Callback((Uri uri, CancellationToken ct) => requestedUri = uri)
+            .ReturnsAsync(new ApiPage<TariffRate> { Count = 0, Results = [] });
+        using var stdio = new ConsoleCapture();
+        using var app = new CliApplication(connection.Object, stdio);
+
+        int code = await app.RunAsync(["tariff", "elec", tariffCode, "--product", ProductCode]);
+        using var json = JsonDocument.Parse(stdio.Output.ToString());
+
+        Assert.Equal(0, code);
+        Assert.Empty(stdio.Error.ToString());
+        Assert.Equal(0, json.RootElement.GetArrayLength());
+        Assert.NotNull(requestedUri);
+        var absolute = new Uri(new Uri("https://api.octopus.energy/v1/"), requestedUri);
+        Assert.Equal($"/v1/products/{ProductCode}/electricity-tariffs/{tariffCode}/standard-unit-rates/", absolute.AbsolutePath);
+    }
+
+    [Theory]
+    [InlineData("electricity")]
+    [InlineData("elec")]
+    [InlineData("gas")]
+    public async Task UnrecognisedTariffCodesRequireExplicitProduct(string fuel)
+    {
+        var connection = new Mock<IConnection>(MockBehavior.Strict);
+        using var stdio = new ConsoleCapture();
+        using var app = new CliApplication(connection.Object, stdio);
+
+        int code = await app.RunAsync(["tariff", fuel, TariffCode]);
+
+        Assert.Equal(2, code);
+        Assert.Empty(stdio.Output.ToString());
+        Assert.Contains("--product", stdio.Error.ToString());
+        connection.VerifyNoOtherCalls();
+    }
+
+    [Theory]
     [InlineData("electricity", "standard", "standard-unit-rates", "p/kWh")]
     [InlineData("electricity", "day", "day-unit-rates", "p/kWh")]
     [InlineData("electricity", "night", "night-unit-rates", "p/kWh")]
@@ -32,7 +97,7 @@ public sealed class TariffCommandTests
         using var app = new CliApplication(connection.Object, stdio);
 
         int code = await app.RunAsync(
-            ["tariff", fuel, ProductCode, TariffCode, "--type", type,
+            ["tariff", fuel, TariffCode, "--product", ProductCode, "--type", type,
                 "--fields", "value_inc_vat,unit", "-o", "tsv"]);
 
         Assert.Equal(0, code);
@@ -59,7 +124,7 @@ public sealed class TariffCommandTests
         using var stdio = new ConsoleCapture();
         using var app = new CliApplication(connection.Object, stdio);
 
-        int code = await app.RunAsync(["tariff", fuel, ProductCode, TariffCode]);
+        int code = await app.RunAsync(["tariff", fuel, TariffCode, "--product", ProductCode]);
         using var json = JsonDocument.Parse(stdio.Output.ToString());
 
         Assert.Equal(0, code);
@@ -92,7 +157,7 @@ public sealed class TariffCommandTests
         using var stdio = new ConsoleCapture();
         using var app = new CliApplication(connection.Object, stdio);
 
-        int code = await app.RunAsync(["tariff", "gas", ProductCode, TariffCode, "-L", "2"]);
+        int code = await app.RunAsync(["tariff", "gas", TariffCode, "--product", ProductCode, "-L", "2"]);
         using var json = JsonDocument.Parse(stdio.Output.ToString());
 
         Assert.Equal(0, code);
@@ -124,7 +189,7 @@ public sealed class TariffCommandTests
         using var app = new CliApplication(connection.Object, stdio);
 
         int code = await app.RunAsync(
-            ["tariff", "gas", ProductCode, TariffCode, "--type", "standing", "--all",
+            ["tariff", "gas", TariffCode, "--product", ProductCode, "--type", "standing", "--all",
                 "--from", "2026-10-25T01:30:00+01:00", "--to", "2026-10-25T02:00:00Z"]);
         using var json = JsonDocument.Parse(stdio.Output.ToString());
 
@@ -160,7 +225,7 @@ public sealed class TariffCommandTests
         try
         {
             CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("fr-FR");
-            code = await app.RunAsync(["tariff", "electricity", ProductCode, TariffCode, "-o", format]);
+            code = await app.RunAsync(["tariff", "electricity", TariffCode, "--product", ProductCode, "-o", format]);
         }
         finally
         {
@@ -218,7 +283,7 @@ public sealed class TariffCommandTests
         string[] outputArgs = format is null ? [] : ["-o", format];
 
         int code = await app.RunAsync(
-            ["tariff", "gas", ProductCode, TariffCode, "--type", "standing",
+            ["tariff", "gas", TariffCode, "--product", ProductCode, "--type", "standing",
                 "--fields", "payment_method,value_inc_vat,valid_from,unit", .. outputArgs]);
 
         Assert.Equal(0, code);
@@ -250,7 +315,7 @@ public sealed class TariffCommandTests
         using var stdio = new ConsoleCapture();
         using var app = new CliApplication(connection.Object, stdio);
 
-        int code = await app.RunAsync(["tariff", "gas", ProductCode, TariffCode, "-o", format]);
+        int code = await app.RunAsync(["tariff", "gas", TariffCode, "--product", ProductCode, "-o", format]);
 
         Assert.Equal(0, code);
         Assert.Empty(stdio.Error.ToString());
@@ -271,16 +336,21 @@ public sealed class TariffCommandTests
 
     [Theory]
     [InlineData("tariff electricity")]
-    [InlineData("tariff gas P T --type day")]
-    [InlineData("tariff electricity P T --type unknown")]
-    [InlineData("tariff electricity P T --limit 0")]
-    [InlineData("tariff electricity P T --limit invalid")]
-    [InlineData("tariff electricity P T --all --limit 2")]
-    [InlineData("tariff electricity P T --to 2026-11-01")]
-    [InlineData("tariff electricity P T --from invalid")]
-    [InlineData("tariff electricity P T --from 2026-11-01 --to 2026-10-01")]
-    [InlineData("tariff electricity P T --fields unknown")]
-    [InlineData("tariff electricity P T --output json --fields unit")]
+    [InlineData("tariff electricity P T")]
+    [InlineData("tariff elec P T")]
+    [InlineData("tariff gas P T")]
+    [InlineData("tariff electricity P T --product OTHER")]
+    [InlineData("tariff electricity E-1R-TEST-PRODUCT-A EXTRA")]
+    [InlineData("tariff gas T --product P --type day")]
+    [InlineData("tariff electricity T --product P --type unknown")]
+    [InlineData("tariff electricity T --product P --limit 0")]
+    [InlineData("tariff electricity T --product P --limit invalid")]
+    [InlineData("tariff electricity T --product P --all --limit 2")]
+    [InlineData("tariff electricity T --product P --to 2026-11-01")]
+    [InlineData("tariff electricity T --product P --from invalid")]
+    [InlineData("tariff electricity T --product P --from 2026-11-01 --to 2026-10-01")]
+    [InlineData("tariff electricity T --product P --fields unknown")]
+    [InlineData("tariff electricity T --product P --output json --fields unit")]
     public async Task InvalidInputFailsBeforeRequesting(string arguments)
     {
         var connection = new Mock<IConnection>(MockBehavior.Strict);
@@ -322,7 +392,7 @@ public sealed class TariffCommandTests
         using var stdio = new ConsoleCapture();
         using var app = new CliApplication(connection.Object, stdio);
 
-        int code = await app.RunAsync(["tariff", "electricity", ProductCode, TariffCode]);
+        int code = await app.RunAsync(["tariff", "electricity", TariffCode, "--product", ProductCode]);
 
         Assert.Equal(1, code);
         Assert.Empty(stdio.Output.ToString());
@@ -339,7 +409,7 @@ public sealed class TariffCommandTests
         using var stdio = new ConsoleCapture();
         using var app = new CliApplication(connection.Object, stdio);
 
-        int code = await app.RunAsync(["tariff", "gas", ProductCode, TariffCode], cts.Token);
+        int code = await app.RunAsync(["tariff", "gas", TariffCode, "--product", ProductCode], cts.Token);
 
         Assert.Equal(130, code);
         Assert.Empty(stdio.Output.ToString());

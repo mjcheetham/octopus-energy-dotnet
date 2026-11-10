@@ -7,13 +7,11 @@ namespace Mjcheetham.OctopusEnergy.Cli.Commands;
 internal sealed class TariffPricingCommand : OctopusCommand<TariffPricingCommand.TariffPriceRow>
 {
     private readonly FuelType _fuel;
-    private readonly Argument<string> _productCode = new("product-code")
+    private readonly Argument<string> _tariffCode;
+    private readonly Option<string> _product = new("--product")
     {
-        Description = "Product code containing the tariff."
-    };
-    private readonly Argument<string> _tariffCode = new("tariff-code")
-    {
-        Description = "Electricity or gas tariff code."
+        Description = "Explicit product code; required when it cannot be inferred from the tariff code.",
+        HelpName = "product-code"
     };
     private readonly Option<string> _type;
     private readonly Option<string> _from = new("--from")
@@ -42,6 +40,13 @@ internal sealed class TariffPricingCommand : OctopusCommand<TariffPricingCommand
             Aliases.Add("elec");
         }
 
+        _tariffCode = new("tariff-code")
+        {
+            Description = fuel == FuelType.Electricity
+                ? "Electricity tariff code."
+                : "Gas tariff code."
+        };
+
         string[] validTypes = fuel == FuelType.Electricity
             ? ["standard", "day", "night", "ev-device-peak", "ev-device-off-peak", "standing"]
             : ["standard", "standing"];
@@ -56,8 +61,8 @@ internal sealed class TariffPricingCommand : OctopusCommand<TariffPricingCommand
         };
         _type.AcceptOnlyFromAmong(validTypes);
 
-        Add(_productCode);
         Add(_tariffCode);
+        Add(_product);
         Add(_type);
         Add(_from);
         Add(_to);
@@ -98,10 +103,17 @@ internal sealed class TariffPricingCommand : OctopusCommand<TariffPricingCommand
             throw new ArgumentException("--to requires --from and cannot precede it.");
         }
 
+        string tariffCode = pr.GetValue(_tariffCode)!;
+        ArgumentException.ThrowIfNullOrWhiteSpace(tariffCode);
+        string? productCode = pr.GetValue(_product);
+        if (productCode is null && !TariffCodeParser.TryGetProductCode(tariffCode, out productCode))
+        {
+            throw new ArgumentException("Cannot infer the product code from this tariff code; specify --product.");
+        }
+
+        ArgumentException.ThrowIfNullOrWhiteSpace(productCode);
         string type = pr.GetValue(_type)!;
         ITariffRatesClient client = GetRatesClient(CreateClient(), type);
-        string productCode = pr.GetValue(_productCode)!;
-        string tariffCode = pr.GetValue(_tariffCode)!;
         IReadOnlyList<TariffRate> rates;
 
         if (fetchAll)

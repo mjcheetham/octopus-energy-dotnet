@@ -230,9 +230,9 @@ octo account agreements A-12345678 --output table
 octo product list --variable false --output table
 octo product view YOUR_PRODUCT_CODE
 octo product tariffs YOUR_PRODUCT_CODE --gsp _A --output table
-octo tariff electricity YOUR_PRODUCT_CODE YOUR_TARIFF_CODE \
+octo tariff elec YOUR_TARIFF_CODE \
     --from 2026-10-01 --to 2026-11-01 --output table
-octo tariff gas YOUR_PRODUCT_CODE YOUR_TARIFF_CODE --type standing --output table
+octo tariff gas YOUR_TARIFF_CODE --type standing --output table
 octo meter-point view --mpan 0012345678901
 octo usage electricity YOUR_MPAN --serial YOUR_METER_SERIAL --limit 48 --output table
 octo usage gas YOUR_MPRN --serial YOUR_METER_SERIAL \
@@ -261,6 +261,8 @@ method matching your meter.
 Tariff commands show standard unit rates by default. Use `--type standing` for
 standing charges; command help lists the other rate types available for each
 fuel. Unit rates are pence per kWh, and standing charges are pence per day.
+Product codes are inferred from standard tariff codes. If inference fails,
+an explicit `--product PRODUCT_CODE` is required.
 
 Output defaults to JSON. Use `--output table` for human-readable output or
 `--output tsv` for scripts. `--fields` selects columns for table or TSV output
