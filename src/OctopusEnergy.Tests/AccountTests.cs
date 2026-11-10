@@ -209,9 +209,11 @@ public sealed class AccountTests
             agreements.Select(agreement => agreement.TariffCode));
         Assert.Equal(TimeSpan.FromHours(1), agreements[0].ValidTo!.Value.Offset);
         Assert.Equal(TimeSpan.FromHours(1), agreements[1].ValidFrom.Offset);
+        Assert.Equal("TEST-CURRENT", agreements[1].ProductCode);
         Assert.Equal(new DateTimeOffset(2027, 4, 1, 0, 0, 0, TimeSpan.FromHours(1)), agreements[1].ValidTo);
         Assert.Null(agreements[2].ValidTo);
         Assert.Equal("G-1R-TEST-A", Assert.Single(property.GasMeterPoints[0].Agreements).TariffCode);
+        Assert.Equal("TEST", Assert.Single(property.GasMeterPoints[0].Agreements).ProductCode);
         Assert.Null(Assert.Single(property.GasMeterPoints[0].Agreements).ValidTo);
         Assert.Equal("G-1R-TEST-FORMER-A",
             Assert.Single(account.Properties[1].GasMeterPoints[0].Agreements).TariffCode);
@@ -310,6 +312,7 @@ public sealed class AccountTests
         Assert.Equal(3, agreements.GetArrayLength());
         Assert.Equal("E-1R-TEST-OLD-A", agreements[0].GetProperty("tariff_code").GetString());
         Assert.Equal("E-1R-TEST-CURRENT-A", agreements[1].GetProperty("tariff_code").GetString());
+        Assert.Equal("TEST-CURRENT", agreements[1].GetProperty("product_code").GetString());
         Assert.Equal(TimeSpan.FromHours(1), agreements[1].GetProperty("valid_from").GetDateTimeOffset().Offset);
         Assert.Equal(new DateTimeOffset(2027, 4, 1, 0, 0, 0, TimeSpan.FromHours(1)),
             agreements[1].GetProperty("valid_to").GetDateTimeOffset());
@@ -317,6 +320,7 @@ public sealed class AccountTests
         Assert.Equal(JsonValueKind.Null, agreements[2].GetProperty("valid_to").ValueKind);
         var gasAgreement = properties[0].GetProperty("gas_meter_points")[0].GetProperty("agreements")[0];
         Assert.Equal("G-1R-TEST-A", gasAgreement.GetProperty("tariff_code").GetString());
+        Assert.Equal("TEST", gasAgreement.GetProperty("product_code").GetString());
         Assert.Equal(JsonValueKind.Null, gasAgreement.GetProperty("valid_to").ValueKind);
         Assert.Equal("G-1R-TEST-FORMER-A",
             properties[1].GetProperty("gas_meter_points")[0].GetProperty("agreements")[0]

@@ -115,7 +115,8 @@ properties and replaced meters; a serial number's presence does not imply it is
 the current meter.
 
 Both meter-point types expose `Agreements`, containing tariff codes and their
-validity windows.
+validity windows. `ProductCode` is derived from standard tariff codes and is
+null when a code's format is not recognised.
 
 Find your account number on a bill or in your account dashboard. Account
 numbers are case-insensitive.
