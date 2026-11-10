@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Mjcheetham.OctopusEnergy.Cli.Commands;
 
 namespace Mjcheetham.OctopusEnergy.Cli;
 
@@ -9,5 +10,6 @@ namespace Mjcheetham.OctopusEnergy.Cli;
 [JsonSerializable(typeof(IReadOnlyList<ProductTariff>), TypeInfoPropertyName = "ProductTariffs")]
 [JsonSerializable(typeof(IReadOnlyList<TariffRate>), TypeInfoPropertyName = "TariffRates")]
 [JsonSerializable(typeof(Account))]
+[JsonSerializable(typeof(IReadOnlyList<AccountAgreementsCommand.AccountAgreementRow>), TypeInfoPropertyName = "AccountAgreements")]
 [JsonSerializable(typeof(ElectricityMeterPointDetails))]
 internal partial class CliJsonSerializerContext : JsonSerializerContext;

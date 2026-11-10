@@ -226,6 +226,7 @@ credentials or accept API keys as command-line arguments.
 export OCTOPUS_API_KEY="YOUR_API_KEY"
 
 octo account view A-12345678 --output table
+octo account agreements A-12345678 --output table
 octo product list --variable false --output table
 octo product view YOUR_PRODUCT_CODE
 octo product tariffs YOUR_PRODUCT_CODE --gsp _A --output table
@@ -245,6 +246,14 @@ Use `--limit` to change the cap or `--all` to fetch every matching page.
 Consumption is newest first; use `--oldest-first` to reverse its order.
 Dates without an offset are interpreted as UTC.
 
+`account agreements` shows current tariff agreements per meter point. Use
+`--at` for a historical or future snapshot, or `--all` for complete history,
+including scheduled agreements and former properties. These options cannot
+be combined.
+
+Agreement JSON includes a derived `product_code` when the tariff code uses
+the standard format.
+
 `product tariffs` returns all options for one product. Use `--gsp` and
 `--fuel` to narrow the results, then choose the register type and payment
 method matching your meter.
@@ -262,6 +271,7 @@ Use command help to discover available options and fields:
 ```sh
 octo --help
 octo account view --help
+octo account agreements --help
 octo product list --help
 octo product tariffs --help
 octo tariff electricity --help
