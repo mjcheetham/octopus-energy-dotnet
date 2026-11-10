@@ -58,6 +58,17 @@ internal abstract class OctopusCommand<T> : Command
             {
                 return OutputFormat.Table;
             }
+
+            // Check for an environment variable override for the output format.
+            string? envar = Environment.GetEnvironmentVariable("OCTOPUS_OUTPUT")?.Trim().ToLowerInvariant();
+
+            return envar switch
+            {
+                null or "" or "json" => OutputFormat.Json,
+                "table" => OutputFormat.Table,
+                "tsv" => OutputFormat.Tsv,
+                _ => throw new ArgumentException($"Unknown OCTOPUS_OUTPUT value '{envar}' - must be json, table, or tsv.")
+            };
         }
 
         return pr.GetValue(_outputOpt);

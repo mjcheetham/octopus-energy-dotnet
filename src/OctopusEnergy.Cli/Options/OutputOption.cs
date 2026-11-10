@@ -13,9 +13,8 @@ internal sealed class OutputOption : Option<OutputFormat>
 {
     public OutputOption() : base("--output", "-o")
     {
-        Description = "Output format: json, table, or tsv.";
+        Description = "Output format: json, table, or tsv. Defaults to OCTOPUS_OUTPUT or json.";
         HelpName = "format";
-        DefaultValueFactory = _ => OutputFormat.Json;
         AcceptOnlyFromAmong("json", "table", "tsv");
     }
 }

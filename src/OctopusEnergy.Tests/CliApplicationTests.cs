@@ -9,20 +9,32 @@ namespace Mjcheetham.OctopusEnergy.Tests;
 public sealed class CliApplicationTests
 {
     [Theory]
-    [InlineData("json")]
-    [InlineData("tsv")]
-    [InlineData("table")]
-    public async Task InjectedOutputReceivesTheRequestedFormat(string format)
+    [InlineData(null, "json", "json")]
+    [InlineData(null, "tsv", "tsv")]
+    [InlineData(null, "table", "table")]
+    [InlineData(null, null, "json")]
+    [InlineData("", null, "json")]
+    [InlineData(" \t ", null, "json")]
+    [InlineData("JSON", null, "json")]
+    [InlineData("table", null, "table")]
+    [InlineData("TsV", null, "tsv")]
+    [InlineData(" TaBlE ", null, "table")]
+    [InlineData("table", "json", "json")]
+    [InlineData("invalid", "tsv", "tsv")]
+    public async Task InjectedOutputUsesRequestedFormatBeforeEnvironmentDefault(
+        string? defaultFormat, string? requestedFormat, string format)
     {
+        using var environment = new OutputEnvironment(defaultFormat);
         var connection = CreateConnection();
         connection.Setup(value => value.Get<ElectricityMeterPointDetails>(It.IsAny<Uri>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new ElectricityMeterPointDetails { Mpan = "0012345678901", Gsp = "_A", ProfileClass = 1 });
         using var console = new ConsoleCapture();
         console.Out.Profile.Width = format == "table" ? 160 : 8;
         using var app = new CliApplication(connection.Object, console);
+        string[] outputArgs = requestedFormat is null ? [] : ["-o", requestedFormat];
 
         int code = await app.RunAsync(
-            ["meter-point", "view", "--mpan", "0012345678901", "-o", format]);
+            ["meter-point", "view", "--mpan", "0012345678901", .. outputArgs]);
 
         Assert.Equal(0, code);
         Assert.Empty(console.Error.ToString());
@@ -47,17 +59,61 @@ public sealed class CliApplicationTests
         }
     }
 
-    [Fact]
-    public async Task InjectedOutputReceivesHelpWithoutCredentials()
+    [Theory]
+    [InlineData("json")]
+    [InlineData("tsv")]
+    [InlineData("invalid")]
+    public async Task SelectedFieldsOverrideTheEnvironmentDefault(string defaultFormat)
     {
+        using var environment = new OutputEnvironment(defaultFormat);
+        var connection = CreateConnection();
+        connection.Setup(value => value.Get<ElectricityMeterPointDetails>(It.IsAny<Uri>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ElectricityMeterPointDetails { Mpan = "0012345678901", Gsp = "_A", ProfileClass = 1 });
+        using var console = new ConsoleCapture();
+        using var app = new CliApplication(connection.Object, console);
+
+        int code = await app.RunAsync(
+            ["meter-point", "view", "--mpan", "0012345678901", "--fields", "mpan"]);
+
+        Assert.Equal(0, code);
+        Assert.Empty(console.Error.ToString());
+        string[][] expected = [["MPAN"], ["0012345678901"]];
+        Assert.Equal(expected, console.GetTableRows());
+    }
+
+    [Theory]
+    [InlineData("xml")]
+    [InlineData("0")]
+    [InlineData("json,table")]
+    public async Task InvalidOutputEnvironmentFailsBeforeRequesting(string defaultFormat)
+    {
+        using var environment = new OutputEnvironment(defaultFormat);
+        var connection = new Mock<IConnection>(MockBehavior.Strict);
+        using var console = new ConsoleCapture();
+        using var app = new CliApplication(connection.Object, console);
+
+        int code = await app.RunAsync(["meter-point", "view", "--mpan", "0012345678901"]);
+
+        Assert.Equal(2, code);
+        Assert.Empty(console.Output.ToString());
+        Assert.Contains("OCTOPUS_OUTPUT", console.Error.ToString());
+        Assert.Contains("json, table, or tsv", console.Error.ToString());
+        connection.VerifyNoOtherCalls();
+    }
+
+    [Theory]
+    [InlineData("--help")]
+    [InlineData("meter-point view --help")]
+    public async Task InjectedOutputReceivesHelpWithoutCredentials(string arguments)
+    {
+        using var environment = new OutputEnvironment("invalid");
         using var console = new ConsoleCapture();
         using var app = new CliApplication(console);
 
-        int code = await app.RunAsync(["--help"]);
+        int code = await app.RunAsync(arguments.Split(' ', StringSplitOptions.RemoveEmptyEntries));
 
         Assert.Equal(0, code);
-        Assert.Contains("account", console.Output.ToString());
-        Assert.Contains("usage", console.Output.ToString());
+        Assert.Contains("Usage:", console.Output.ToString());
         Assert.Empty(console.Error.ToString());
     }
 
@@ -80,9 +136,12 @@ public sealed class CliApplicationTests
         connection.VerifyNoOtherCalls();
     }
 
-    [Fact]
-    public async Task InjectedOutputPreservesTheRawApiResponse()
+    [Theory]
+    [InlineData("table")]
+    [InlineData("invalid")]
+    public async Task InjectedOutputPreservesTheRawApiResponse(string defaultFormat)
     {
+        using var environment = new OutputEnvironment(defaultFormat);
         const string response = "[red]plain text, not markup[/]\t012345678901234567890123456789\n";
         var connection = new Mock<IConnection>(MockBehavior.Strict);
         connection.Setup(value => value.Send(HttpMethod.Get, It.IsAny<Uri>(), null,
@@ -499,6 +558,15 @@ public sealed class CliApplicationTests
         app.Dispose();
 
         await Assert.ThrowsAsync<ObjectDisposedException>(() => app.RunAsync(["--help"]));
+    }
+
+    private sealed class OutputEnvironment : IDisposable
+    {
+        private readonly string? _originalValue = Environment.GetEnvironmentVariable("OCTOPUS_OUTPUT");
+
+        public OutputEnvironment(string? value) => Environment.SetEnvironmentVariable("OCTOPUS_OUTPUT", value);
+
+        public void Dispose() => Environment.SetEnvironmentVariable("OCTOPUS_OUTPUT", _originalValue);
     }
 
     private static Mock<IConnection> CreateConnection()

@@ -264,9 +264,17 @@ fuel. Unit rates are pence per kWh, and standing charges are pence per day.
 Product codes are inferred from standard tariff codes. If inference fails,
 an explicit `--product PRODUCT_CODE` is required.
 
-Output defaults to JSON. Use `--output table` for human-readable output or
-`--output tsv` for scripts. `--fields` selects columns for table or TSV output
-and implies table output when no format is specified.
+Output defaults to JSON. Set `OCTOPUS_OUTPUT` to `json`, `table`, or `tsv`
+(case-insensitive) to change the default:
+
+```sh
+export OCTOPUS_OUTPUT=table
+```
+
+Add the export to your shell startup file to keep it between sessions.
+`--output` / `-o` overrides the environment default. `--fields` selects columns
+for table or TSV output and implies table output when no explicit `--output`
+is supplied, regardless of `OCTOPUS_OUTPUT`.
 
 Use command help to discover available options and fields:
 
